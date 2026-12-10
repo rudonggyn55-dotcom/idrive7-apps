@@ -88,7 +88,7 @@ sh /var/opt/mgu-deploy/mgu-deploy.sh install --artifact /tmp/amn-sideview-test.<
 
 ## 卸载与恢复原应用
 
-先从车机退出测试应用，再在工具中选择 `5`，核对目标 `amn_sideview_test` 后输入 `y`。该操作使用部署器的单应用接口。
+升级测试 app 前，先从 HMI 退出旧版 `Side View Vehicle Test`。旧包 `amn_sideview_test@0.4.1.mgu` 在车机注册的 app ID 为 `amn_sideview_test`。用只读 `status` 核对该 ID，再在工具中选择 `5` 卸载旧测试 app。不要选择 `amn-sideview-cam-test`、`amn-sideview-cam`、`mgu-render` 或生产 Side View。卸载完成后再安装 0.1.2 camera tool 和 0.5.0 测试 app。部署器可能重启 OAP 管理器。
 
 ```sh
 sh /var/opt/mgu-deploy/mgu-deploy.sh uninstall amn_sideview_test --yes

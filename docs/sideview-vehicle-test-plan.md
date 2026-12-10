@@ -25,11 +25,19 @@
 1. 驻车并保证车机供电，连接 ENET，确认 Windows 以太网适配器状态为 `Up`。同 VIN enrollment 记录里的历史 ENET 地址是 `169.254.65.44`，连接当天仍以车机实际地址和部署工具报告为准。此前输入的 `196.254.65.44` 没有响应；不要在网卡断开时尝试 SSH。
 2. 用 `deploy/sideview-enet.cmd` 选择密钥、当前车机 IP 和 `amn_sideview_test@0.5.0.mgu`，执行 `inspect` 和只读 `status`。确认目标 VIN/车机正确、部署器可用、应用包 ID/版本正确。
 3. 保存安装前状态，记录 `amn_sideview`、`amn-sideview-cam`、`mgu-render` 及 `amn-sideview-cam-test` 的版本和 unit 状态。只查这些目标，不遍历凭证目录。
-4. 先确认现有 `mgu-render` 报告 native video 能力。安装/升级 renderer 不属于本计划。若现有 renderer 不支持 video，停止中控视频测试，不尝试升级它。
-5. 通过同一 ENET/SSH 部署通道安装独立 `amn-sideview-cam-test@0.1.2.tgz`，在车机组件缺失或不兼容时使用这个备用组件。用部署器的 `check --artifact` 后再安装单个组件，并确认 `amn-sideview-cam-test.socket` 已启用、camera service 未运行。
-6. 从车辆 HMI 正常退出生产 Side View，记录其原有启动状态。不要停止生产 camera、renderer 或其他共享服务。
-7. 用独立 ENET 安装工具安装 `amn_sideview_test@0.5.0.mgu`。这会触发部署器的 app 安装流程，按提示执行并记录是否重启过 OAP 管理器。
-8. 安装后重新读取 targeted component/app 状态。确认生产组件版本与安装前一致，`amn-sideview-cam-test.socket` 已启用但 `amn-sideview-cam-test.service` 仍未启动。
+4. 先确认现有 `mgu-render` 报告 native video 能力。若不支持 video，停止中控视频测试，不尝试升级 renderer。
+5. 从车辆 HMI 正常退出旧测试应用，并重新读取部署器状态。旧的 `amn_sideview_test@0.4.1.mgu` 注册的车机 app ID 是 `amn_sideview_test`。若该测试 app 已安装，使用单应用卸载命令移除旧版本：
+
+   ```sh
+   sh /var/opt/mgu-deploy/mgu-deploy.sh uninstall amn_sideview_test --yes
+   ```
+
+   卸载前核对目标 ID 确为测试 app。不要卸载 `amn_sideview` 或任何生产组件。部署器可能重启 OAP 管理器，完成后重新执行只读状态检查。
+
+6. 通过同一 ENET/SSH 部署通道安装独立 `amn-sideview-cam-test@0.1.2.tgz`。使用部署器 `check --artifact` 后安装这个单独组件，并确认它的 socket 已启用、camera service 尚未启动。
+7. 从车辆 HMI 正常退出生产 Side View，记录原有启动状态。不要停止生产 camera、renderer 或其他共享服务。
+8. 用独立 ENET 安装工具安装 `amn_sideview_test@0.5.0.mgu`，按提示完成部署，并记录 OAP 管理器是否重启。
+9. 重新读取目标组件和 app 状态。确认新测试 app 为 0.5.0、测试 camera 组件为 0.1.2，生产组件版本与安装前一致；测试 camera socket 已启用但 service 尚未启动。
 
 独立 ENET app 工具目前只处理 app `.mgu`。native camera tool `.tgz` 通过同一车辆 `mgu-deploy.sh` 的单组件 `check/install --artifact` 接口处理，不要把 `.tgz` 交给 app 专用的 `sideview-enet.py` 包检查器。
 
