@@ -1,0 +1,41 @@
+{
+  "id": "amn-sideview-render-test",
+  "kind": "tool",
+  "version": "0.1.0",
+  "title": "Side View isolated test renderer",
+  "description": "Standalone ID7 test renderer with unique IVI IDs, private socket and a root-only test client allowlist. Touch, controller, embed and shared socket bridges are disabled.",
+  "requires": {
+    "mgu-deploy": "0.7.0"
+  },
+  "mguHmi": [
+    "ID7"
+  ],
+  "build": [
+    "make",
+    "check-target"
+  ],
+  "files": [
+    {
+      "path": "amn-sideview-render-test",
+      "from": "build/target/mgu-render",
+      "mode": "0755"
+    },
+    {
+      "path": "mgu-render-test.conf",
+      "from": "mgu-render-test.conf",
+      "mode": "0644"
+    },
+    {
+      "path": "LICENSE.mgu-renderd",
+      "from": "LICENSE.mgu-renderd",
+      "mode": "0644"
+    }
+  ],
+  "units": [
+    {
+      "name": "amn-sideview-render-test.service",
+      "from": "systemd/amn-sideview-render-test.service"
+    }
+  ],
+  "uninstallable": true
+}

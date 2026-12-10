@@ -1,0 +1,13 @@
+[Unit]
+Description=Side View centre display camera overlay
+Requires=mgu-render.socket
+After=mgu-render.socket amn-sideview-cam.service
+[Service]
+User=root
+ExecStart=/usr/bin/node /var/opt/amn-sideview-overlay/current/overlay.js
+Restart=on-failure
+RestartSec=2
+StandardOutput=journal
+StandardError=journal
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,12 @@
+'use strict';
+const assert = require('assert');
+const { active, frame } = require('../../native/amn-sideview-overlay/overlay');
+assert(active({ target:'cid', state:'showing' }, 1000, 1100));
+assert(!active({ target:'cid', state:'showing' }, 1000, 2600));
+assert(!active({ target:'map', state:'showing' }, 1000, 1100));
+assert(!active({ target:'cid', state:'idle' }, 1000, 1100));
+const words = frame(1920,720).words();
+assert.strictEqual(words[2],19); assert.strictEqual(words[8],901);
+const floats = new Float32Array(words.buffer);
+assert.strictEqual(floats[5],1920); assert.strictEqual(floats[6],720);
+console.log('PASS: overlay status expiry, output target, hide state and full-screen video commands');

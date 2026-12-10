@@ -1,0 +1,12 @@
+[Unit]
+Description=Side View isolated camera test control socket
+
+[Socket]
+ListenStream=/run/amn-sideview-cam-test-control.sock
+SocketGroup=tm_oap_app
+SocketMode=0660
+Accept=no
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

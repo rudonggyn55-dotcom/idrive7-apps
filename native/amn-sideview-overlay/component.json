@@ -1,0 +1,51 @@
+{
+  "id": "amn-sideview-overlay",
+  "kind": "tool",
+  "version": "0.1.0",
+  "title": "Side View centre display overlay",
+  "description": "Background camera overlay for the centre display.",
+  "requires": {
+    "mgu-deploy": "0.7.0",
+    "mgu-render": "0.6.34",
+    "amn-sideview-cam": "0.3.0"
+  },
+  "mguHmi": [
+    "ID7"
+  ],
+  "files": [
+    {
+      "path": "overlay.js",
+      "from": "overlay.js",
+      "mode": "0644"
+    },
+    {
+      "path": "renderd.js",
+      "from": "renderd.js",
+      "mode": "0644"
+    },
+    {
+      "path": "record.js",
+      "from": "record.js",
+      "mode": "0644"
+    }
+  ],
+  "units": [
+    {
+      "name": "amn-sideview-overlay.service",
+      "from": "systemd/amn-sideview-overlay.service"
+    }
+  ],
+  "enable": [
+    {
+      "unit": "amn-sideview-overlay.service",
+      "target": "multi-user.target"
+    }
+  ],
+  "restart": [
+    "amn-sideview-overlay.service"
+  ],
+  "recmgr": [
+    "node"
+  ],
+  "uninstallable": true
+}

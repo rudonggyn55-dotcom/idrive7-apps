@@ -1,0 +1,62 @@
+{
+  "id": "amn-sideview-cam-test",
+  "kind": "tool",
+  "version": "0.1.2",
+  "license": "GPL-3.0-or-later",
+  "title": "Side View isolated camera test source",
+  "description": "Test-only camera decoder with separate control, status, log, state and MGVF paths. It never publishes to the instrument cluster or HUD and has no renderer service dependency.",
+  "requires": {
+    "mgu-deploy": "0.7.0"
+  },
+  "mguHmi": [
+    "ID7"
+  ],
+  "build": [
+    "make",
+    "target"
+  ],
+  "files": [
+    {
+      "path": "amn-sideview-cam-test",
+      "from": "vendor/woc/build/target/waze-on-cluster",
+      "mode": "0755"
+    },
+    {
+      "path": "amn-sideview-cam-test.conf",
+      "from": "amn-sideview-cam-test.conf",
+      "mode": "0644"
+    },
+    {
+      "path": "LICENSE",
+      "from": "LICENSE",
+      "mode": "0644"
+    },
+    {
+      "path": "LICENSE.cluster-render",
+      "from": "LICENSE.cluster-render",
+      "mode": "0644"
+    },
+    {
+      "path": "LICENSE-MPL-2.0.txt",
+      "from": "LICENSE-MPL-2.0.txt",
+      "mode": "0644"
+    }
+  ],
+  "units": [
+    {
+      "name": "amn-sideview-cam-test.service",
+      "from": "systemd/amn-sideview-cam-test.service"
+    },
+    {
+      "name": "amn-sideview-cam-test.socket",
+      "from": "systemd/amn-sideview-cam-test.socket"
+    }
+  ],
+  "enable": [
+    {
+      "unit": "amn-sideview-cam-test.socket",
+      "target": "sockets.target"
+    }
+  ],
+  "uninstallable": true
+}

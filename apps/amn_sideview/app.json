@@ -1,0 +1,123 @@
+{
+  "id": "amn_sideview",
+  "title": "Side View",
+  "description": "Side View camera on the centre display. Requires the rebuilt Side View camera tool and a video-capable MGU renderer. Global topmost display requires renderer support.",
+  "version": "0.6.0",
+  "vendor": "amn",
+  "requires": {
+    "amn-sideview-cam": "0.3.0",
+    "amn-sideview-overlay": "0.1.0"
+  },
+  "mguAppStartType": "autostart",
+  "loggingId": "OAH1",
+  "internet": false,
+  "signals": {
+    "de.bmw.infotainment.vehicle.Vehicle2": {
+      "statusLightStatus": "rs"
+    },
+    "de.bmw.body.Light": {
+      "_optional": "the turn signals from the light module (StatusFunctionsIndicators: left / right / hazards)",
+      "StatusFunctionsIndicators": "s",
+      "StatusFunctionsIndicators2": "s"
+    },
+    "de.bmw.infotainment.video.cameraproxy.ICAM2Proxy": {
+      "_optional": "the camera unit (Surround View): asked for the left or right camera while signalling",
+      "_methods": [
+        "clientAttach",
+        "clientDetach",
+        "changeState"
+      ],
+      "currentState": "rs",
+      "cameraProxyState": "rs",
+      "streamInfo": "rs"
+    }
+  },
+  "screens": [
+    {
+      "name": "MAIN",
+      "kind": "canvas",
+      "title": "Side View",
+      "buttons": [
+        [
+          "BTN_OFF",
+          "Signals off"
+        ],
+        [
+          "BTN_LEFT",
+          "Left is on"
+        ],
+        [
+          "BTN_RIGHT",
+          "Right is on"
+        ],
+        [
+          "BTN_TEST",
+          "Test camera"
+        ],
+        [
+          "BTN_NIGHT",
+          "Night look"
+        ],
+        [
+          "BTN_CAMS",
+          "Car check"
+        ],
+        [
+          "BTN_SETTINGS",
+          "Settings"
+        ]
+      ],
+      "fullscreen": true
+    }
+  ],
+  "settings": [
+    {
+      "key": "cluster",
+      "label": "Show camera on the centre display",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "camera",
+      "label": "Enable camera",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "front",
+      "label": "Without a signal: the front camera in the cluster",
+      "type": "bool",
+      "default": false
+    },
+    {
+      "key": "night",
+      "label": "Night look: black and white, what the lights hit in bright white",
+      "type": "bool",
+      "default": false
+    },
+    {
+      "key": "hold",
+      "label": "Keep showing after the signal stops",
+      "type": "choice",
+      "default": "1500",
+      "options": [
+        [
+          "1000",
+          "1 second"
+        ],
+        [
+          "1500",
+          "1.5 seconds"
+        ],
+        [
+          "2500",
+          "2.5 seconds"
+        ],
+        [
+          "4000",
+          "4 seconds"
+        ]
+      ]
+    }
+  ]
+}

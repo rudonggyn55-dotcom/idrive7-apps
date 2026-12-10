@@ -1,0 +1,1 @@
+Source copied from C:/Users/ROG/Desktop/local-carplay/mgu-store/native/mgu-render, version 0.6.33. Local 0.6.34 adds a root-only amn-sideview-overlay identity on ID7/ID8 and per-connection capability 1024. Existing ID8 overlay_apps behavior is preserved. Native compilation and vehicle validation pending.

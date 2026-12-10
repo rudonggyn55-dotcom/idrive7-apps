@@ -1,0 +1,14 @@
+[Unit]
+Description=On-demand Side View test supervisor
+Requires=amn-sideview-session-test.socket
+After=amn-sideview-session-test.socket
+
+[Service]
+Type=simple
+User=root
+ExecStart=/usr/bin/node /var/opt/amn-sideview-session-test/current/session.js
+ExecStopPost=-/bin/systemctl stop amn-sideview-overlay-test.service amn-sideview-cam-test.service amn-sideview-render-test.service
+Restart=no
+StandardOutput=journal
+StandardError=journal
+TimeoutStopSec=120

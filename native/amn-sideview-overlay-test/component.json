@@ -1,0 +1,45 @@
+{
+  "id": "amn-sideview-overlay-test",
+  "kind": "tool",
+  "version": "0.1.0",
+  "title": "Side View isolated test overlay",
+  "description": "Test-only root overlay client. Connects only to the isolated renderer and reads only the test camera state and frame files.",
+  "requires": {
+    "mgu-deploy": "0.7.0",
+    "amn-sideview-render-test": "0.1.0",
+    "amn-sideview-cam-test": "0.1.0"
+  },
+  "mguHmi": [
+    "ID7"
+  ],
+  "files": [
+    {
+      "path": "overlay.js",
+      "from": "overlay.js",
+      "mode": "0644"
+    },
+    {
+      "path": "LICENSE.mgu-renderd",
+      "from": "LICENSE.mgu-renderd",
+      "mode": "0644"
+    },
+    {
+      "path": "LICENSE.project",
+      "from": "LICENSE.project",
+      "mode": "0644"
+    },
+    { "path": "kit/runtime/renderd.js", "from": "kit/runtime/renderd.js", "mode": "0644" },
+    { "path": "kit/runtime/record.js", "from": "kit/runtime/record.js", "mode": "0644" },
+    { "path": "kit/runtime/canvas.js", "from": "kit/runtime/canvas.js", "mode": "0644" },
+    { "path": "kit/runtime/fonts.js", "from": "kit/runtime/fonts.js", "mode": "0644" },
+    { "path": "kit/runtime/i18n.js", "from": "kit/runtime/i18n.js", "mode": "0644" },
+    { "path": "kit/runtime/locale.json", "from": "kit/runtime/locale.json", "mode": "0644" }
+  ],
+  "units": [
+    {
+      "name": "amn-sideview-overlay-test.service",
+      "from": "systemd/amn-sideview-overlay-test.service"
+    }
+  ],
+  "uninstallable": true
+}

@@ -1,0 +1,16 @@
+[Unit]
+Description=Isolated Side View test renderer
+After=winston.service
+
+[Service]
+Type=simple
+User=root
+Group=mgu_wayland
+Environment=XDG_RUNTIME_DIR=/run/wayland
+RuntimeDirectory=amn-sideview-render-test
+RuntimeDirectoryMode=0755
+ExecStart=/var/opt/amn-sideview-render-test/current/amn-sideview-render-test -c /var/opt/amn-sideview-render-test/current/mgu-render-test.conf
+Restart=no
+StandardOutput=journal
+StandardError=journal
+LimitCORE=1

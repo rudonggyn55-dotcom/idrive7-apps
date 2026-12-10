@@ -1,0 +1,9 @@
+dist/
+oap-sdk/
+node_modules/
+*.log
+deploy/sideview-enet.local.json
+deploy/sideview-enet.known_hosts
+deploy/packages/
+native/amn-sideview-cam-test/vendor/woc/build/
+native/amn-sideview-cam-test/artifacts/
