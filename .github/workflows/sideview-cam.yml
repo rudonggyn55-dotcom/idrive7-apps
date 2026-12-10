@@ -24,3 +24,10 @@ jobs:
               make -s -j4 BUILD=build CR=/w/vendor/cr target-in-docker'
           python3 native/amn-sideview-cam-test/package.py
           sha256sum native/amn-sideview-cam-test/artifacts/amn-sideview-cam-test@0.1.2.tgz | tee native/amn-sideview-cam-test/artifacts/amn-sideview-cam-test.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: amn-sideview-cam-test
+          path: |
+            native/amn-sideview-cam-test/artifacts/amn-sideview-cam-test@0.1.2.tgz
+            native/amn-sideview-cam-test/artifacts/amn-sideview-cam-test.sha256
+          retention-days: 30
