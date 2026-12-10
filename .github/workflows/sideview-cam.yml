@@ -21,6 +21,6 @@ jobs:
             ubuntu:18.04@sha256:dca176c9663a7ba4c1f0e710986f5a25e672842963d95b960191e2d9f7185ebe sh -ec '
               apt-get update -qq
               DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends g++ make binutils python3 python3-pyelftools >/dev/null
-              make -s -j4 BUILD=build CR=/w/vendor/cr target-in-docker
-              python3 /w/package.py'
+              make -s -j4 BUILD=build CR=/w/vendor/cr target-in-docker'
+          python3 native/amn-sideview-cam-test/package.py
           sha256sum native/amn-sideview-cam-test/artifacts/amn-sideview-cam-test@0.1.2.tgz | tee native/amn-sideview-cam-test/artifacts/amn-sideview-cam-test.sha256
