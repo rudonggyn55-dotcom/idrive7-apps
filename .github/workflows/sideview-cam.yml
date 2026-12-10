@@ -3,7 +3,7 @@ name: sideview-cam-test
 on:
   workflow_dispatch:
   push:
-    branches: [main, sideview-cam]
+    branches: [main, sideview-cam, sideview-camera-test]
     paths: ['native/amn-sideview-cam-test/**', '.github/workflows/sideview-cam.yml']
 permissions:
   contents: read
