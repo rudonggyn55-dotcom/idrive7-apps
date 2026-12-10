@@ -41,6 +41,6 @@
 
 0.5.0 测试 app 改用 `apps/amn_sideview_test/cam/camera_source.js`，只连接 `/run/amn-sideview-cam-test-control.sock`。解码器 `amn-sideview-cam-test` 通过独立 systemd socket 按需启动，写入 `/dev/shm/mgu-video-amn-sideview-test` 和 `/run/amn-sideview-cam-test/status.json`；不连生产 renderer socket，也不创建仪表盘或 HUD feed。应用使用现有 renderer 的 native video API 在自身页面绘制画面。
 
-安装时先单独构建并安装新的 `amn-sideview-cam-test` 组件，再安装 `amn_sideview_test@0.5.0.mgu`。camera-tool target build 需要 Linux/Docker 工具链。当前 Windows 环境没有 Docker 或目标二进制，因此该工具包尚未生成，应用包也不能单独完成摄像头显示测试。
+安装时先安装新的 `amn-sideview-cam-test` 组件，再安装 `amn_sideview_test@0.5.0.mgu`。测试 camera tgz 已通过 GitHub Actions 的 Ubuntu 18.04 amd64 目标构建和 ABI/import 检查生成，SHA256 与安装步骤见[车机测试计划](sideview-vehicle-test-plan.md)。
 
 生产 camera、renderer、overlay 文件和服务定义不进入新组件包，但测试仍会申请 BMW camera proxy 的视角，并启动额外 AVB 接收/解码进程。因此测试期间应退出生产 Side View，且 AVB/GPU 资源影响需实车验证。显示层遵循原 renderer 的普通前台排序，无法保证覆盖导航、电话或系统弹窗。

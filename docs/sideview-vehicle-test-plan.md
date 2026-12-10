@@ -14,9 +14,9 @@
 
 ## 出发前的包与工具检查
 
-应用包已生成于 `deploy/packages/amn_sideview_test@0.5.0.mgu`，大小 1,072,326 字节，SHA256 为 `6A2C471F140A467F30A906A161DF8488F78A0ECD4C1B326D6CF8EC1C5C8E081C`。它不含 camera tool。
+应用包已生成于 `deploy/packages/amn_sideview_test@0.5.0.mgu`，大小 1,072,326 字节，SHA256 为 `6A2C471F140A467F30A906A161DF8488F78A0ECD4C1B326D6CF8EC1C5C8E081C`。
 
-`amn-sideview-cam-test` 0.1.2 的源码、systemd socket、构建 workflow 和离线打包器已准备。车机组件缺失或不兼容时，安装本项目生成的独立组件包。构建步骤见 [组件说明](../native/amn-sideview-cam-test/README.md)。当前尚未生成目标二进制和 tgz，须先取得编译产物，app 包与源码本身不能替代可执行程序。
+独立 camera 组件包已生成于 `deploy/packages/amn-sideview-cam-test@0.1.2.tgz`，大小 2,340,446 字节，SHA256 为 `B19150C980B7AD50179AC583174D4DC2C66EA9E1D0C680F39598EEC65013C3F2`。GitHub Actions run `48536904528` 中目标 ABI/import 检查通过。组件包清单、各文件 SHA256、ELF64 格式和隔离路径检查均已通过。构建细节见[组件说明](../native/amn-sideview-cam-test/README.md)。
 
 组件编译后执行 `python3 native/amn-sideview-cam-test/package.py` 生成 tgz，再由车机已有部署器的 `check --artifact` 审核。安装前核对包内文件与组件清单，确认所有安装路径和 unit 均归属测试组件。CI 配置只构建并导出测试 camera 组件，不构建生产 camera，也不执行 Store 发布。
 
@@ -32,6 +32,18 @@
 8. 安装后重新读取 targeted component/app 状态。确认生产组件版本与安装前一致，`amn-sideview-cam-test.socket` 已启用但 `amn-sideview-cam-test.service` 仍未启动。
 
 独立 ENET app 工具目前只处理 app `.mgu`。native camera tool `.tgz` 通过同一车辆 `mgu-deploy.sh` 的单组件 `check/install --artifact` 接口处理，不要把 `.tgz` 交给 app 专用的 `sideview-enet.py` 包检查器。
+
+在 PowerShell 中把 `$identity` 设为车辆已登记的私钥路径，`$hu` 设为当次读取确认的 ENET 地址。每次连接使用车机当天报告的地址，例如 `169.254.x.x`。先上传并核对包，再执行部署器单组件检查和安装：
+
+```powershell
+$cameraPackage = '.\deploy\packages\amn-sideview-cam-test@0.1.2.tgz'
+$expectedHash = 'B19150C980B7AD50179AC583174D4DC2C66EA9E1D0C680F39598EEC65013C3F2'
+if ((Get-FileHash $cameraPackage -Algorithm SHA256).Hash -ne $expectedHash) { throw 'Camera package SHA256 mismatch' }
+scp.exe -o BatchMode=yes -o IdentitiesOnly=yes -i $identity $cameraPackage "root@${hu}:/tmp/amn-sideview-cam-test@0.1.2.tgz"
+ssh.exe -T -o BatchMode=yes -o IdentitiesOnly=yes -i $identity "root@$hu" "echo '$expectedHash  /tmp/amn-sideview-cam-test@0.1.2.tgz' | sha256sum -c - && sh /var/opt/mgu-deploy/mgu-deploy.sh check --artifact /tmp/amn-sideview-cam-test@0.1.2.tgz && sh /var/opt/mgu-deploy/mgu-deploy.sh install --artifact /tmp/amn-sideview-cam-test@0.1.2.tgz --yes"
+```
+
+安装成功并确认 socket active 后删除上传到 `/tmp` 的包。随后通过 `sideview-enet.py` 安装 app `.mgu`。不要在车机重装、重启或升级生产 camera、renderer 或 overlay。
 
 ## 连续日志与逐项测试
 

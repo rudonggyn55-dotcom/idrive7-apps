@@ -12,7 +12,7 @@ GitHub Actions 使用本项目的 `.github/workflows/sideview-cam.yml`。将项�
 
 GitLab CI 使用项目根目录的 `.gitlab-ci.yml`。将源码推送到 GitLab，在 **Build → Pipelines** 中启动 pipeline，再手动运行 `sideview-cam-test` job。Runner 必须允许 Docker-in-Docker 和 privileged service。
 
-两种 CI 都在 Ubuntu 18.04 amd64 容器中构建并执行 ABI/import 检查，再由 `package.py` 生成 `native/amn-sideview-cam-test/artifacts/amn-sideview-cam-test@0.1.2.tgz`，同时输出 SHA256 文件。GitHub Actions 的 artifact 名为 `amn-sideview-cam-test`，GitLab job artifacts 与 job 同名。构建产物只用于下载和 ENET 离线安装，无需发布 Store source。
+GitHub Actions 已在运行 `48536904528` 中构建成功并执行 ABI/import 检查。组件包已下载到 `deploy/packages/amn-sideview-cam-test@0.1.2.tgz`，SHA256 为 `b19150c980b7ad50179ac583174d4dc2c66ea9e1d0c680f39598eec65013c3f2`。GitLab CI 配置也已提供相同构建和 artifact 导出方式。构建产物只用于下载和 ENET 离线安装，无需发布 Store source。
 
 ## 车机安装测试
 
