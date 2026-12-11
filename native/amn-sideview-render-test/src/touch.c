@@ -6,16 +6,16 @@
  * The HMI (Hmi8 on iDrive 8, HmiMain3D on iDrive 7) reads the centre display's touch as UDP PDUs on port 30567 -
  * on the car from the display (APIX3 Ethernet, 160.48.199.115 on vlan73), in the MGU VM from vminput (lo). While a
  * visible app has claimed an area, one stateless nftables rule (raw prerouting, notrack, destination port
- * rewritten 30567 -> 30570) sends them here instead. Per gesture, decided when its first finger goes down: inside a
+ * rewritten 30567 -> 30572) sends them here instead. Per gesture, decided when its first finger goes down: inside a
  * claim (and the -a area) -> the app's (E_TOUCH), else every PDU goes on to the HMI unchanged (127.0.0.1:30567,
- * from port 30571, which the VM rule skips so nothing loops). Non-finger PDUs always go to the HMI. Every finger of
+ * from port 30573, which the VM rule skips so nothing loops). Non-finger PDUs always go to the HMI. Every finger of
  * the gesture goes to its owner: TOUCH for the first, X_FINGER for each to a native app that asked (X_FINGERS).
  *
  * Beside IterioDev's renderer, which diverts the same PDUs with its own rule (table ip touchroute, ports 30568 in
- * and 30569 out): ours has its own table (ip mgu_render) and ports, so neither removes the other's rule or takes
- * the other's port. Each diverts only while one of its own apps is shown with claims, so they take turns. Were
- * both in at once, the first chain to see a PDU takes it; on lo our rule lets IterioDev's re-injections (from
- * 30569) through as well as ours, and his catches ours, so a PDU passes each renderer at most once.
+ * and 30569 out): ours has its own table (ip amn_sideview_touch) and ports. Our chain runs first, claims the close
+ * button, and re-injects every other gesture through the HMI's local port. The production renderers then get their
+ * normal chance to route claims. On lo our rule lets their re-injections (30569 and 30571) through, as well as ours,
+ * so a PDU passes each renderer at most once.
  * A gesture that goes to the HMI while apps claim closes them (E_CLOSED): the user tapped the HMI, e.g. its home
  * button - with no claim left the rule goes, and the rest of that gesture reaches the HMI directly.
  *
@@ -43,13 +43,15 @@
 #include <unistd.h>
 #include "touch.h"
 
-enum { PORT_HMI = 30567, PORT_IN = 30570, PORT_OUT = 30571, PORT_OTHER_OUT = 30569, GUARD_MS = 1500, REFRESH_MS = 10000, JOB_MS = 10000, RETRY_MS = 5000 };
-#define TABLE "ip mgu_render"
+enum { PORT_HMI = 30567, PORT_IN = 30572, PORT_OUT = 30573, PORT_STORE_OUT = 30569, PORT_MGU_OUT = 30571,
+       GUARD_MS = 1500, REFRESH_MS = 10000, JOB_MS = 10000, RETRY_MS = 5000 };
+#define TABLE "ip amn_sideview_touch"
 enum { DOWN = 1, MOVE = 2, UP = 3, CANCEL = 4 };
 enum { NONE = -1, HMI = -2, GONE = -3 };       /* gesture owner, else a client slot; GONE: its app left */
 
 /* On the car the release firewall (ip filter input, ends in logblocked = drop) only accepts the display's touch
- * on 30567, so the diverted 30570 needs its own accept in that chain - inserted (once, idempotent) every time
+ * on 30567, so the diverted 30572 needs its own tagged accept in that chain - inserted (once, idempotent) and
+ * removed by tag when this renderer stops, every time
  * the divert goes in, as the firewall may have been reloaded meanwhile; without it diverted touches never arrive
  * (iDrive 8 car). lo (a local sender) is accepted anyway. */
 static char rule[384], open_fw[512];
@@ -96,7 +98,7 @@ static int rule_in_start(void)
 {
     char s[768], cmd[sizeof open_fw + 256];
     snprintf(s, sizeof s, "table " TABLE "\ndelete table " TABLE "\ntable " TABLE " {\n"
-        "chain pre {\ntype filter hook prerouting priority -300; policy accept;\n%s\n}\n}\n", rule);
+        "chain pre {\ntype filter hook prerouting priority -301; policy accept;\n%s\n}\n}\n", rule);
     snprintf(job_file, sizeof job_file, "/tmp/mgu-render-nft-XXXXXX");
     int fd = mkstemp(job_file);
     if (fd < 0) { job_file[0] = 0; return -1; }
@@ -104,12 +106,14 @@ static int rule_in_start(void)
     int ok = write(fd, s, n) == (ssize_t)n;
     close(fd);
     int len = snprintf(cmd, sizeof cmd, "%s%s%snft -f %s 2>&1 && nft list table " TABLE " >/dev/null 2>&1",
-             open_fw[0] ? "{ " : "", open_fw, open_fw[0] ? "; } || echo '[mgu-render] touch: opening the firewall for 30570 failed'; " : "", job_file);
+             open_fw[0] ? "{ " : "", open_fw, open_fw[0] ? "; } || echo '[sideview-render] touch: opening the firewall for 30572 failed'; " : "", job_file);
     if (!ok || len >= (int)sizeof cmd || job_start(JOB_IN, cmd) < 0) { unlink(job_file); job_file[0] = 0; return -1; }
     return 0;
 }
 /* no file: taking the rule out must work with /tmp full; an absent table is not an error here */
-#define RULE_OUT "nft delete table " TABLE " >/dev/null 2>&1"
+#define RULE_OUT "nft delete table " TABLE " >/dev/null 2>&1; " \
+    "nft -a list chain ip filter input 2>/dev/null | sed -n '/comment \"amn-sideview-touch\"/s/.* handle //p' | " \
+    "while read h; do nft delete rule ip filter input handle \"$h\" >/dev/null 2>&1; done"
 static void rule_out(void) { if (system(RULE_OUT)) {} }
 static int rule_out_start(int kind) { return job_start(kind, RULE_OUT); }
 
@@ -159,17 +163,17 @@ static int touch_rules(const char *iface, const char *saddr)
     for (const char *q = iface; *q; q++) if (!((*q >= 'a' && *q <= 'z') || (*q >= '0' && *q <= '9') || *q == '.' || *q == '_' || *q == '-')) return -1;
     for (const char *q = saddr; q && *q; q++) if (!((*q >= '0' && *q <= '9') || *q == '.')) return -1;
     if (!strcmp(iface, "lo")) {
-        /* the HMI's touch comes from a local sender: re-injections (ours from PORT_OUT, IterioDev's renderer's from
-         * PORT_OTHER_OUT) go on to the HMI */
-        snprintf(rule, sizeof rule, "iifname \"lo\" udp sport { %d, %d } accept\n"
-                 "iifname \"lo\" udp dport %d notrack udp dport set %d", PORT_OTHER_OUT, PORT_OUT, PORT_HMI, PORT_IN);
+        /* Let both installed renderers' re-injections pass, then route HMI touches to the close-button claim. */
+        snprintf(rule, sizeof rule, "iifname \"lo\" udp sport { %d, %d, %d } accept\n"
+                 "iifname \"lo\" udp dport %d notrack udp dport set %d",
+                 PORT_STORE_OUT, PORT_MGU_OUT, PORT_OUT, PORT_HMI, PORT_IN);
         open_fw[0] = 0;
     } else {
         char src[64] = "";
         if (saddr && *saddr) snprintf(src, sizeof src, "ip saddr %s ", saddr);
         snprintf(rule, sizeof rule, "iifname \"%s\" %sudp dport %d notrack udp dport set %d", iface, src, PORT_HMI, PORT_IN);
-        snprintf(open_fw, sizeof open_fw, "nft list chain ip filter input 2>/dev/null | grep -q 'udp dport %d accept' || "
-                 "nft insert rule ip filter input iifname %s %sudp dport %d accept", PORT_IN, iface, src, PORT_IN);
+        snprintf(open_fw, sizeof open_fw, "nft list chain ip filter input 2>/dev/null | grep -q 'comment \"amn-sideview-touch\"' || "
+                 "nft insert rule ip filter input iifname %s %sudp dport %d accept comment \"amn-sideview-touch\"", iface, src, PORT_IN);
     }
     return 0;
 }
@@ -194,7 +198,7 @@ int touch_init(const char *iface, const char *saddr, const int area[4])
     in = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
     out = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
     if (bind(in, (struct sockaddr *)&a, sizeof a) || bind(out, (struct sockaddr *)&o, sizeof o)) {
-        perror("touch: bind 30570/30571"); close(in); close(out); in = out = -1; return -1;
+        perror("touch: bind 30572/30573"); close(in); close(out); in = out = -1; return -1;
     }
     int p[2];
     pid_t me = getpid();

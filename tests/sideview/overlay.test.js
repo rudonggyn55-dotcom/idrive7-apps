@@ -1,6 +1,6 @@
 'use strict';
 const assert = require('assert');
-const { active, frame, freshFrame, validHead, viewEvent } = require('../../native/amn-sideview-overlay-test/overlay');
+const { active, closeTouch, frame, freshFrame, insideClose, validHead, viewEvent } = require('../../native/amn-sideview-overlay-test/overlay');
 const { RenderClient } = require('../../native/amn-sideview-overlay-test/kit/runtime/renderd');
 assert(active({ target:'cid', state:'showing' }, 1100, 1200));
 assert(!active({ target:'cid', state:'showing' }, 1000, 2600));
@@ -33,6 +33,14 @@ assert.strictEqual(viewEvent({state: 'running', at: 1000, view: {event: 8}}, 110
 assert.strictEqual(viewEvent({state: 'running', at: 1100, view: {event: 9}}, 1200, 8), 9);
 assert.strictEqual(viewEvent({state: 'running', at: 900, view: {event: 8}}, 3900), null);
 assert.strictEqual(viewEvent({state: 'running', view: null}, 1000), null);
+assert(insideClose(1020, 12));
+assert(insideClose(1075, 67));
+assert(!insideClose(1019, 12));
+assert.deepStrictEqual(closeTouch(1, 1030, 20, false), { pressed: true, dismiss: false });
+assert.deepStrictEqual(closeTouch(2, 1050, 30, true), { pressed: true, dismiss: false });
+assert.deepStrictEqual(closeTouch(3, 1050, 30, true), { pressed: false, dismiss: true });
+assert.deepStrictEqual(closeTouch(3, 1050, 30, false), { pressed: false, dismiss: false });
+assert.deepStrictEqual(closeTouch(4, 1050, 30, true), { pressed: false, dismiss: false });
 const sent = [];
 const gpu = new RenderClient('amn-sideview-overlay-test', { info() {} });
 const placement = { x: 416, y: 156, w: 1088, h: 408, scale: 1, ox: 0, oy: 0 };
@@ -42,7 +50,7 @@ gpu.on('ready', () => {
     gpu.place(placement);
     gpu.setOverlayCloseRect(1020, 12, 56, 56);
 });
-gpu._data(gpu._u32msg(0x4d520101, [1, 1, 1024 | 2048 | 16]));
+gpu._data(gpu._u32msg(0x4d520101, [1, 1, 1024 | 2048 | 16 | 1]));
 gpu._data(gpu._u32msg(101, [1, 1920, 720, 0]));
 assert.deepStrictEqual(sent, [0x4d520001, 2, 0x4d520009]);
-console.log('PASS: overlay feed validation, session gating and close button draw commands');
+console.log('PASS: overlay feed validation, session gating and close button touch commands');

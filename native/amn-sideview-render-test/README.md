@@ -28,7 +28,7 @@ either on the app's own layer over the HMI or inside the app's own HMI page.
 - **Only the app in front shows**: a foreground gate reads the HMI's
   `RemoteHmiApplication` (iDrive 8: `RemoteHmiApplication2`) stack and the
   kernel's peer uid of each connection.
-- **Touch** is IterioDev's divert of the display's touch PDUs to the app that
+- **Touch** is a renderer-specific divert of the display's touch PDUs to the app that
   claims the area, per unit from the configuration; the **iDrive controller**
   can be held for an app through the HMI's controller gate (upstream's GRAB).
 - **Anything of the HMI's over an app** (a popup, its menu, the voice
@@ -180,13 +180,11 @@ which neither community renderer connects to.
 screen when ours is added, and a layer of ours another program drops is put
 back on top.
 
-**Touch.** IterioDev's renderer diverts the display's touch with its own
-table (`ip touchroute`, ports 30568 in, 30569 out); ours has `ip mgu_render`
-and ports 30570 in, 30571 out, so neither removes the other's rule or takes
-its ports. Each diverts only while one of its own apps is shown with claims:
-ours only while one of its apps is in front (the foreground gate),
-IterioDev's while its app shows its screen. Neither leaves its rule behind
-when its renderer dies or hangs. Upstream's renderer has no divert.
+**Touch.** The general renderer sources use private nft tables. The Side View
+test build changes the route to `ip amn_sideview_touch` and ports 30572/30573.
+Only its allowlisted overlay can claim the 56×56 close button. Its tagged input
+firewall exception and private table are both removed when the guarded renderer
+stops. Touch outside that claim continues to the HMI.
 
 **Controller.** Upstream's controller gate (`mgu-inputgate.so`) talks to one
 renderer: the file `/run/mgu-renderd/inputgate` and the event socket
@@ -208,7 +206,7 @@ skipped. The unit-specific ones:
 | Key | iDrive 7 | iDrive 8 |
 |---|---|---|
 | screen, app area | read from Winston's output: 1920×720, area 108,82,1790,638 | 2880×960, area 0,76,2880,764 |
-| `touch_iface`, `touch_saddr` | `vlan73`, `160.48.199.115` (`auto`: `lo` when there is no vlan73) | same |
+| `touch_iface`, `touch_saddr` | `vlan73`, `160.48.199.115` (`auto`: `lo` when there is no vlan73) | test renderer requires `vlan73` and `160.48.199.115` |
 | `touch_area` | 0,0,1920,720 (`auto` by screen size) | 0,76,2880,764 |
 | `embed`, `embed_area` | 1, 104,88,1796,632 | never offered: no HmiMain3D, so no template is loaded |
 | `embed_zero_copy`, `tick_early`, `readback_pbo`, `embed_finish` | 1, 1, 1, 0 (embed: "Embed buffers") | same |

@@ -50,10 +50,17 @@ def main():
             if token in text:
                 raise ValueError('forbidden production integration in package member %s: %s' % (name, token))
         if name == 'files/mgu-render-test.conf':
+            config = {}
             for line in text.splitlines():
+                if '=' in line and not line.lstrip().startswith('#'):
+                    key, value = line.split('=', 1)
+                    config[key.strip()] = value.strip()
                 if line.startswith(('foreground_gate =', 'controller_gate =', 'local_conf =',
                                     'shared_path =', 'bridge_path =', 'controller_lib =')) and line.split('=', 1)[1].strip():
                     raise ValueError('test renderer configuration must keep gate and shared paths empty')
+            if config.get('touch') != '1' or config.get('touch_iface') != 'vlan73' or \
+                    config.get('touch_saddr') != '160.48.199.115' or config.get('touch_area') != '0,0,1920,720':
+                raise ValueError('test renderer touch route must be source-pinned and limited to the ID7 display')
     members['component.json'] = (metadata, 0o644)
     ARTIFACTS.mkdir(exist_ok=True)
     target = ARTIFACTS / (COMPONENT_ID + '@' + manifest['version'] + '.tgz')
@@ -103,10 +110,17 @@ def audit(path, manifest):
                 if token in text:
                     raise ValueError('forbidden integration survived archive audit: %s (%s)' % (name, token))
             if name == 'files/mgu-render-test.conf':
+                config = {}
                 for line in text.splitlines():
+                    if '=' in line and not line.lstrip().startswith('#'):
+                        key, value = line.split('=', 1)
+                        config[key.strip()] = value.strip()
                     if line.startswith(('foreground_gate =', 'controller_gate =', 'local_conf =',
                                         'shared_path =', 'bridge_path =', 'controller_lib =')) and line.split('=', 1)[1].strip():
                         raise ValueError('non-empty production gate/shared path in packaged renderer config')
+                if config.get('touch') != '1' or config.get('touch_iface') != 'vlan73' or \
+                        config.get('touch_saddr') != '160.48.199.115' or config.get('touch_area') != '0,0,1920,720':
+                    raise ValueError('packaged renderer touch route is not source-pinned to ID7')
 
 
 if __name__ == '__main__':

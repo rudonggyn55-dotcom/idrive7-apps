@@ -11,6 +11,7 @@ const APP_ID = 'amn-sideview-overlay-test';
 const VIDEO_ID = 901;
 const VIDEO_W = 1088, VIDEO_H = 408;
 const CLOSE_SIZE = 56, CLOSE_PAD = 12;
+const CLOSE_RECT = { x: VIDEO_W - CLOSE_PAD - CLOSE_SIZE, y: CLOSE_PAD, w: CLOSE_SIZE, h: CLOSE_SIZE };
 const STATUS_MAX_AGE_MS = 1500;
 const FRAME_MAX_AGE_MS = 1200;
 
@@ -34,6 +35,16 @@ function freshFrame(head, previous, now) {
     if (!head) return { seq: previous.seq, freshAt: previous.freshAt, fresh: false };
     const freshAt = head.seq !== previous.seq ? now : previous.freshAt;
     return { seq: head.seq, freshAt: freshAt, fresh: freshAt > 0 && now - freshAt < FRAME_MAX_AGE_MS };
+}
+function insideClose(x, y) {
+    return x >= CLOSE_RECT.x && x < CLOSE_RECT.x + CLOSE_RECT.w &&
+        y >= CLOSE_RECT.y && y < CLOSE_RECT.y + CLOSE_RECT.h;
+}
+function closeTouch(phase, x, y, pressed) {
+    if (phase === 1) return { pressed: insideClose(x, y), dismiss: false };
+    if (phase === 2) return { pressed: pressed && insideClose(x, y), dismiss: false };
+    if (phase === 3) return { pressed: false, dismiss: pressed && insideClose(x, y) };
+    return { pressed: false, dismiss: false };
 }
 function frame(w, h, close) {
     const rec = new Recorder(w, h);
@@ -70,12 +81,18 @@ function start() {
         gpu.show(false);
         if (!supported) console.error('Isolated renderer did not grant test overlay capability');
     });
-    gpu.on('overlayClose', () => {
+    const dismiss = () => {
         if (visibleEvent === null) return;
         dismissedEvent = visibleEvent;
         visibleEvent = null;
         gpu.show(false);
         console.info('overlay dismissed for turn event ' + dismissedEvent);
+    };
+    let closePressed = false;
+    gpu.on('touch', (phase, x, y) => {
+        const touch = closeTouch(phase, x, y, closePressed);
+        closePressed = touch.pressed;
+        if (touch.dismiss) dismiss();
     });
     const timer = setInterval(() => {
         let on = false;
@@ -114,4 +131,4 @@ function start() {
     gpu.connect();
 }
 if (require.main === module) start();
-module.exports = { active, frame, freshFrame, validHead, readFrameHead, viewEvent };
+module.exports = { active, closeTouch, frame, freshFrame, insideClose, validHead, readFrameHead, viewEvent };

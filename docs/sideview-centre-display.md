@@ -91,7 +91,7 @@ Light SOME/IP → camera.js / ICAM2Proxy → 原车 H.264 媒体总线 → Video
 |---|---|---|
 | 唯一服务身份与 IPC，不接管原 socket | 未通过 | 新组件 ID、service 名称、Socket 路径、MGVF 路径、status/log/data 路径全部唯一；关闭 share/bridge；验证无默认配置和环境变量回退到生产路径 |
 | IVI surface/layer 不冲突 | 未通过 | renderer 分配独立 ID 命名空间；上车前检查生成的 surface/layer 全量 ID；车机上确认 compositor 接受及移除行为 |
-| 不操作触摸、控制器；只接受测试 overlay | 未通过 | 源码层禁用 touch、CCU 和 controller gate 的初始化、清理及更新，而非只改配置；服务端限制唯一 root 测试客户端；拒绝所有其他 UID/app ID |
+| 单区域关闭按钮触摸；不操作控制器；只接受测试 overlay | 已实现，待车机验收 | 测试 renderer 使用独立 nft table/端口，来源固定为显示器地址，overlay ACL 仍只接受专用客户端；仅右上角关闭按钮区域可被测试 renderer claim，其他触摸转回 HMI |
 | 导航/主页/电话排序并可关闭 | 未验证 | 车机安装后停车验收；重点观察既有 renderer 是否会覆盖测试 layer。两个进程都能重排同一 Winston layer list 时，仅做本地排序不能提供绝对顶层保证 |
 | 新摄像头二进制/权限/断流清理 | 未通过 | 用目标工具链重编译并校验 ABI；配置写入独立 status 路径；核对 nobody/组权限、AVB/GPU 访问、MGVF owner/mode、停止时图层和文件清理 |
 | 安装清单不触碰现有组件 | 未通过 | 新的 camera、overlay、renderer-test、app ID；所有文件与 unit 均唯一；手动启动、不自启；生成并检查打包清单中的路径、requires、enable/restart/postInstall |
@@ -139,7 +139,7 @@ Light SOME/IP → camera.js / ICAM2Proxy → 原车 H.264 媒体总线 → Video
 
 测试 app 需要用户手动打开并启用“后台浮层”。唯一安装后启用的测试 unit 是 `amn-sideview-session-test.socket`：它只监听专用控制路径，车辆启动时不会启动摄像头或 renderer。UI 收到启动操作后，root supervisor 顺序启动测试 renderer、测试 camera、测试 overlay。app 保持 session 控制连接并在后台继续监听，正常关闭时让 camera standby/detach 后停止 overlay、camera、renderer。后台会话会随控制连接丢失或服务异常关闭。应用的 camera `enabled` 受 session 状态门控，测试未启动时不会申请 ICAM cookie。
 
-测试 renderer 配置将 `local_conf`、community/shared socket、display-bridge socket、foreground gate、controller gate、embed、touch、yield surfaces 都禁用；启动时再对这些配置值做 fail-closed 检查。renderer 只接受 root UID 下 app ID 精确等于 `amn-sideview-overlay-test` 的 native client，并只给该客户端测试 overlay capability。触摸与 controller capability 不开放。IVI controller 的 layer/surface 列举回调会检查测试 ID 范围；若启动前该范围已使用，renderer 拒绝启动。活动 overlay 每 500ms 重新置顶，车辆上仍需确认系统合成顺序和闪烁。
+测试 renderer 配置将 `local_conf`、community/shared socket、display-bridge socket、foreground gate、controller gate、embed 和 yield surfaces 都禁用；启动时对这些配置做 fail-closed 检查。touch PDU 路由使用专用表 `amn_sideview_touch`、专用端口和车机显示器源地址；唯一被允许连接的 root native client 是 `amn-sideview-overlay-test`，而且只领取右上角关闭按钮的小块区域。独立 firewall accept 规则带测试专用 comment，正常退出和 watchdog 回收都会一并删除。其他触摸包继续由 HMI 路由处理。renderer 不加载 controller gate、不打开 CCU socket。生产 renderer 的 service、配置和 nft table 不由测试 renderer 清理。IVI controller 的 layer/surface 列举回调会检查测试 ID 范围；若启动前该范围已使用，renderer 拒绝启动。活动 overlay 每 500ms 重新置顶，车辆上仍需确认系统合成顺序和闪烁。
 
 ### 六项状态更新
 
@@ -147,7 +147,7 @@ Light SOME/IP → camera.js / ICAM2Proxy → 原车 H.264 媒体总线 → Video
 |---|---|---|
 | 独立身份与 Socket | 已为四个工具和 app 新建 ID；测试控制/渲染/帧/状态路径均独立 | 构建后审查归档成员，确认没有误带生产路径文件 |
 | IVI 图层编号 | 独立的 `0x5356xxxx` layer/surface 范围；启动时检查 compositor 已公布 ID | 只能在车机确认系统/其他 renderer 有没有用该范围，以及 compositor 是否接受 |
-| 触摸/controller 和客户端 ACL | test config 关闭；renderer server 限定 root + 测试 app ID；不触碰生产 gate/socket | 目标二进制编译及车机权限验证 |
+| 单区域触摸/controller 和客户端 ACL | 测试规则表/端口独立；只接受 HMI 显示器来源的触摸包；overlay 只 claim 关闭按钮区域；controller 仍关闭 | 目标二进制编译及车机单区域触摸验证 |
 | 所有窗口排序/关闭 | 独立 overlay renderer 每 500ms 重申层顺序；stop 会杀掉 test units | 导航/主页/电话/倒车与现有 renderer 共存必须车机停车实测 |
 | 摄像头原生工具 | 全部配置路径独立，session 在生产 cookie 存在时 fail closed | 重新编译 head-unit binary；确认 nobody/mgu_ufipc/video 权限、帧 owner、断流和 ICAM detach |
 | 组件清单与启动策略 | 新 ID；camera/render/overlay 无 enable；仅 session socket enable；测试 app 手动启动 | 运行 Linux release builder 并审查最终 tgz/mgu 文件路径和依赖顺序 |

@@ -98,8 +98,8 @@ static char *slurp(void)
 }
 static int count(const char *hay, const char *needle) { int n = 0; for (const char *p = hay; (p = strstr(p, needle)); p++) n++; return n; }
 /* rules loaded, and taken out (a load also deletes the table first, to replace it) */
-static int loads(void) { return count(slurp(), "table ip mgu_render {"); }
-static int outs(void) { return count(slurp(), "delete table ip mgu_render") - loads(); }
+static int loads(void) { return count(slurp(), "table ip amn_sideview_touch {"); }
+static int outs(void) { return count(slurp(), "delete table ip amn_sideview_touch") - loads(); }
 
 /* touch_tick(claimed) until nft is done (at most 5 s); returns the longest touch_tick took, in ms */
 static double settle(int claimed)
@@ -116,6 +116,8 @@ static double settle(int claimed)
 
 int main(void)
 {
+    CHECK(strstr(RULE_OUT, "amn_sideview_touch") && strstr(RULE_OUT, "amn-sideview-touch") &&
+          !strstr(RULE_OUT, "mgu_render"), "cleanup must remove only the tagged Side View test rules");
     /* nft: a script that logs its arguments and the file it is given; while <dir>/gone exists, `nft list table`
      * finds no table (nftables 0.7 given a script on "-": it reports the load done, and nothing went in) */
     char dir[] = "/tmp/mgu-touch-XXXXXX", nft_path[300], path[1200], gone[300], slow[300], fail[300];
@@ -135,8 +137,8 @@ int main(void)
 
     /* the car's rule and firewall line: our ports, the display's address */
     CHECK(touch_rules("vlan73", "160.48.199.115") == 0 &&
-          !strcmp(rule, "iifname \"vlan73\" ip saddr 160.48.199.115 udp dport 30567 notrack udp dport set 30570") &&
-          strstr(open_fw, "nft insert rule ip filter input iifname vlan73 ip saddr 160.48.199.115 udp dport 30570 accept"),
+          !strcmp(rule, "iifname \"vlan73\" ip saddr 160.48.199.115 udp dport 30567 notrack udp dport set 30572") &&
+          strstr(open_fw, "nft insert rule ip filter input iifname vlan73 ip saddr 160.48.199.115 udp dport 30572 accept comment \"amn-sideview-touch\""),
           "car rule: %s / %s", rule, open_fw);
 
     /* touch_area = auto: iDrive 7 the whole screen, iDrive 8 below the title strip and above the climate bar */
@@ -148,15 +150,15 @@ int main(void)
     CHECK(auto_area[0] == 0 && auto_area[1] == 76 && auto_area[2] == 2880 && auto_area[3] == 764, "iDrive 8 auto area: %d,%d %dx%d",
           auto_area[0], auto_area[1], auto_area[2], auto_area[3]);
 
-    /* lo: our rule lets both renderers' re-injections through */
+    /* lo: our rule lets our and both installed renderers' re-injections through */
     const int area[4] = { 0, 0, 0, 0 };
     if (touch_init("lo", "", area) != 0) { printf("touch_init failed\n"); return 1; }
-    CHECK(strstr(rule, "iifname \"lo\" udp sport { 30569, 30571 } accept\n") &&
-          strstr(rule, "iifname \"lo\" udp dport 30567 notrack udp dport set 30570") && !open_fw[0], "lo rule: %s", rule);
+    CHECK(strstr(rule, "iifname \"lo\" udp sport { 30569, 30571, 30573 } accept\n") &&
+          strstr(rule, "iifname \"lo\" udp dport 30567 notrack udp dport set 30572") && !open_fw[0], "lo rule: %s", rule);
     settle(0);
     CHECK(outs() == 1 && loads() == 0, "start: a leftover of ours is not removed");
     settle(1);
-    CHECK(loads() == 1 && loaded && strstr(slurp(), "udp dport set 30570"), "claimed: rule not in");
+    CHECK(loads() == 1 && loaded && strstr(slurp(), "udp dport set 30572"), "claimed: rule not in");
     settle(1);
     CHECK(loads() == 1, "claimed twice: loaded twice");
     settle(2);
