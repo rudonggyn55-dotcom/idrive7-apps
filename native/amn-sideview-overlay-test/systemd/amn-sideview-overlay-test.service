@@ -2,6 +2,7 @@
 Description=Side View isolated test overlay
 Requires=amn-sideview-render-test.service amn-sideview-cam-test.service
 After=amn-sideview-render-test.service amn-sideview-cam-test.service
+PartOf=amn-sideview-render-test.service amn-sideview-cam-test.service
 
 [Service]
 Type=simple

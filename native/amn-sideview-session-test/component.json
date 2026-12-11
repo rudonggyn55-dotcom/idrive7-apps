@@ -7,7 +7,7 @@
   "requires": {
     "mgu-deploy": "0.7.0",
     "amn-sideview-render-test": "0.1.0",
-    "amn-sideview-cam-test": "0.1.0",
+    "amn-sideview-cam-test": "0.1.2",
     "amn-sideview-overlay-test": "0.1.0"
   },
   "mguHmi": [

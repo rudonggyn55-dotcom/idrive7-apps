@@ -1,0 +1,83 @@
+# Build and audit the isolated renderer/overlay/session packages.
+name: sideview-background-overlay
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, sideview-camera-test]
+    paths:
+      - 'native/amn-sideview-render-test/**'
+      - 'native/amn-sideview-overlay-test/**'
+      - 'native/amn-sideview-session-test/**'
+      - 'native/amn-sideview-cam-test/component.json'
+      - 'native/amn-sideview-cam-test/amn-sideview-cam-test.conf'
+      - 'tests/sideview/overlay.test.js'
+      - 'tests/sideview/package-audit.test.py'
+      - '.github/workflows/sideview-background-overlay.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check package audit rejection cases
+        run: python3 tests/sideview/package-audit.test.py
+      - name: Build renderer target and run ABI audit
+        run: |
+          docker run --rm --platform linux/amd64 \
+            -v "$PWD/native/amn-sideview-render-test:/w" \
+            -w /w ubuntu:18.04@sha256:dca176c9663a7ba4c1f0e710986f5a25e672842963d95b960191e2d9f7185ebe sh -ec '
+              apt-get update -qq
+              DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+                gcc g++ libc6-dev make binutils zlib1g-dev libwayland-dev libegl1-mesa-dev libgles2-mesa-dev >/dev/null
+              make -s in-build OUT=target LDFLAGS=-Wl,--dynamic-linker=/lib/ld-linux-x86-64.so.2
+              mkdir -p artifacts
+              sh tools/check_target.sh build/target/mgu-render > artifacts/target-abi.txt
+              cat artifacts/target-abi.txt
+              readelf -h -l -d build/target/mgu-render > artifacts/target-elf.txt
+            '
+      - name: Package and audit isolated components
+        run: |
+          python3 native/amn-sideview-render-test/package.py
+          python3 native/amn-sideview-overlay-test/package.py
+          python3 native/amn-sideview-session-test/package.py
+          python3 - <<'PY'
+          import hashlib, tarfile
+          from pathlib import Path
+          roots = [Path('native/amn-sideview-render-test/artifacts'),
+                   Path('native/amn-sideview-overlay-test/artifacts'),
+                   Path('native/amn-sideview-session-test/artifacts')]
+          forbidden = ('/run/mgu-render/', '/run/mgu-renderd/', '/run/amn-sideview-cam/',
+                       '/dev/shm/mgu-video-amn-sideview\n', 'mgu-render.service', 'idrive7-renderd')
+          for root in roots:
+              for tgz in root.glob('*.tgz'):
+                  with tarfile.open(tgz, 'r:gz') as tf:
+                      names = tf.getnames()
+                      assert names == sorted(names, key=lambda x: x.encode()), f'{tgz}: archive order is not deterministic'
+                      for member in tf.getmembers():
+                          raw = tf.extractfile(member).read() if member.isfile() else b''
+                          text = member.name + '\n' + ('' if raw.startswith(b'\x7fELF') else raw.decode('utf-8', 'ignore'))
+                          assert not any(x in text for x in forbidden), f'{tgz}: forbidden reference in {member.name}'
+                  print(tgz, hashlib.sha256(tgz.read_bytes()).hexdigest())
+          PY
+      - name: Run overlay protocol regression test
+        run: node tests/sideview/overlay.test.js
+      - name: Collect audited component packages and build reports
+        run: |
+          mkdir -p dist/sideview-background-overlay
+          cp native/amn-sideview-render-test/artifacts/* dist/sideview-background-overlay/
+          cp native/amn-sideview-overlay-test/artifacts/* dist/sideview-background-overlay/
+          cp native/amn-sideview-session-test/artifacts/* dist/sideview-background-overlay/
+          cp native/amn-sideview-render-test/artifacts/target-abi.txt dist/sideview-background-overlay/
+          cp native/amn-sideview-render-test/artifacts/target-elf.txt dist/sideview-background-overlay/
+          cp native/amn-sideview-render-test/artifacts/package-audit.json dist/sideview-background-overlay/renderer-package-audit.json
+          cp native/amn-sideview-overlay-test/artifacts/package-audit.json dist/sideview-background-overlay/overlay-package-audit.json
+          cp native/amn-sideview-session-test/artifacts/package-audit.json dist/sideview-background-overlay/session-package-audit.json
+          (cd dist/sideview-background-overlay && sha256sum *.tgz > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sideview-background-overlay-test
+          path: dist/sideview-background-overlay/**
+          retention-days: 30
+          if-no-files-found: error

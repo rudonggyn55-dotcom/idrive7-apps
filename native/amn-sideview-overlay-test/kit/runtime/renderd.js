@@ -39,7 +39,8 @@ const rec = require('./record');
 // mgu-render only where it is missing. On the car with both installed, mgu-render named our apps in front but never
 // drew them (no X_STATE after the first, every app in the HMI's frame with its bar buttons), while idrive7-renderd
 // drew every other kit app (Car Lyrics: touch diverted, controller held).
-const SOCKETS = process.env.MGU_RENDERD_SOCKET ? [process.env.MGU_RENDERD_SOCKET] : ['/run/mgu-renderd/renderd.sock', '/run/mgu-render/render.sock'];
+// This copy is packaged only with amn-sideview-overlay-test. Never fall back to a production renderer socket.
+const SOCKETS = ['/run/amn-sideview-render-test/render.sock'];
 const SOCKET = SOCKETS[0];
 const isSocket = (p) => { try { return fs.statSync(p).isSocket(); } catch (e) { return false; } };
 const M = { HELLO: 1, PLACE: 2, SHOW: 3, ATLAS: 4, RAMP: 5, LAYER: 6, FRAME: 7, DROP_LAYER: 8, IMAGE: 9, GRAB: 10 };

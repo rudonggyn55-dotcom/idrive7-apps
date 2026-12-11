@@ -8,10 +8,29 @@ const SOCKET = '/run/amn-sideview-render-test/render.sock';
 const APP_ID = 'amn-sideview-overlay-test';
 const VIDEO_ID = 901;
 const VIDEO_W = 1088, VIDEO_H = 408;
+const STATUS_MAX_AGE_MS = 1500;
+const FRAME_MAX_AGE_MS = 1200;
 
-function active(status, modified, now) {
+function active(status, at, now) {
     return !!(status && status.target === 'cid' && status.state === 'showing' &&
-        now - modified >= 0 && now - modified < 1500);
+        Number.isFinite(at) && now - at >= 0 && now - at < STATUS_MAX_AGE_MS);
+}
+function validHead(first, second) {
+    return !!(first && second && first.length === 24 && second.length === 24 &&
+        first.equals(second) && first.readUInt32LE(0) === 0x4656474d &&
+        first.readUInt32LE(4) === 1 && first.readUInt32LE(16) > 0);
+}
+function readFrameHead(fd) {
+    const first = Buffer.alloc(24), second = Buffer.alloc(24);
+    if (fs.readSync(fd, first, 0, first.length, 0) !== first.length ||
+        fs.readSync(fd, second, 0, second.length, 0) !== second.length) return null;
+    if (!validHead(first, second)) return null;
+    return { seq: first.readUInt32LE(16) };
+}
+function freshFrame(head, previous, now) {
+    if (!head) return { seq: previous.seq, freshAt: previous.freshAt, fresh: false };
+    const freshAt = head.seq !== previous.seq ? now : previous.freshAt;
+    return { seq: head.seq, freshAt: freshAt, fresh: freshAt > 0 && now - freshAt < FRAME_MAX_AGE_MS };
 }
 function frame(w, h) {
     const u = new Uint32Array(9), f = new Float32Array(u.buffer);
@@ -34,8 +53,8 @@ function start() {
     const timer = setInterval(() => {
         let on = false;
         try {
-            const st = fs.statSync(STATUS);
-            on = active(JSON.parse(fs.readFileSync(STATUS, 'utf8')), st.mtime.getTime(), Date.now());
+            const stat = fs.statSync(STATUS);
+            on = active(JSON.parse(fs.readFileSync(STATUS, 'utf8')), stat.mtime.getTime(), Date.now());
         } catch (e) { /* no active camera status */ }
         try {
             const stat = fs.statSync(VIDEO), nextIdentity = String(stat.dev) + ':' + String(stat.ino);
@@ -43,12 +62,11 @@ function start() {
                 if (registered) gpu.dropVideo(VIDEO_ID);
                 identity = nextIdentity; registered = false; fileSeq = -1; freshAt = 0;
             }
-            const fd = fs.openSync(VIDEO, 'r'), head = Buffer.alloc(24);
-            try { fs.readSync(fd, head, 0, 24, 0); } finally { fs.closeSync(fd); }
-            if (head.readUInt32LE(0) !== 0x4656474d) on = false;
-            const seq = head.readUInt32LE(16);
-            if (seq !== fileSeq) { fileSeq = seq; freshAt = Date.now(); }
-            on = on && seq > 0 && Date.now() - freshAt < 1200;
+            const fd = fs.openSync(VIDEO, 'r');
+            let head;
+            try { head = readFrameHead(fd); } finally { fs.closeSync(fd); }
+            const state = freshFrame(head, { seq: fileSeq, freshAt: freshAt }, Date.now());
+            fileSeq = state.seq; freshAt = state.freshAt; on = on && state.fresh;
         } catch (e) { on = false; }
         if (!gpu.ready || !supported) return;
         if (on && !registered) registered = gpu.video(VIDEO_ID, VIDEO);
@@ -60,4 +78,4 @@ function start() {
     gpu.connect();
 }
 if (require.main === module) start();
-module.exports = { active, frame };
+module.exports = { active, frame, freshFrame, validHead, readFrameHead };

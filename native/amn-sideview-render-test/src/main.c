@@ -1777,7 +1777,7 @@ static void usage(const char *a0) {
 }
 
 int main(int argc, char **argv) {
-    const char *rin = NULL, *rout = "out.pam", *rraw = NULL;
+    const char *rin = NULL, *rout = NULL, *rraw = NULL;
     uint32_t ruid = (uint32_t)getuid();
     cfg_defaults(&cfg);
     for (int i = 1; i < argc; i++) {

@@ -7,3 +7,7 @@ deploy/sideview-enet.known_hosts
 deploy/packages/
 native/amn-sideview-cam-test/vendor/woc/build/
 native/amn-sideview-cam-test/artifacts/
+native/amn-sideview-render-test/build/
+native/amn-sideview-render-test/artifacts/
+native/amn-sideview-overlay-test/artifacts/
+native/amn-sideview-session-test/artifacts/

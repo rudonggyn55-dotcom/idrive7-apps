@@ -3,7 +3,7 @@
   "kind": "tool",
   "version": "0.1.0",
   "title": "Side View isolated test renderer",
-  "description": "Standalone ID7 test renderer with unique IVI IDs, private socket and a root-only test client allowlist. Touch, controller, embed and shared socket bridges are disabled.",
+  "description": "Standalone ID7 test renderer with unique IVI IDs and private socket. Touch forwarding, CCU socket, input gate, embed and shared socket bridges are disabled. Explicitly launched only by the Side View test session.",
   "requires": {
     "mgu-deploy": "0.7.0"
   },
