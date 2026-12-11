@@ -1,9 +1,10 @@
 {
   "id": "amn_sideview_test",
-  "title": "Side View Vehicle Test",
-  "description": "Manually started Side View test app using its isolated camera decoder and the existing centre display renderer.",
-  "version": "0.5.0",
+  "title": "侧视摄像头测试",
+  "description": "手动启动的侧视摄像头测试应用，使用独立视频解码器，在中控屏验证转向灯触发的视频画面。",
+  "version": "0.5.1",
   "vendor": "amn",
+  "repoCredit": false,
   "mguAppStartType": "manually",
   "loggingId": "SVT1",
   "internet": false,
@@ -32,86 +33,92 @@
     {
       "name": "MAIN",
       "kind": "canvas",
-      "title": "Side View Vehicle Test",
+      "title": "侧视摄像头测试",
       "buttons": [
         [
           "BTN_OFF",
-          "Signals off"
+          "转向灯关闭"
         ],
         [
           "BTN_LEFT",
-          "Left is on"
+          "左转向灯开启"
         ],
         [
           "BTN_RIGHT",
-          "Right is on"
+          "右转向灯开启"
         ],
         [
           "BTN_TEST",
-          "Test camera"
+          "测试摄像头"
         ],
         [
           "BTN_NIGHT",
-          "Night look"
+          "夜间模式"
         ],
         [
           "BTN_CAMS",
-          "Car check"
+          "车辆检测"
         ],
         [
           "BTN_SETTINGS",
-          "Settings"
+          "设置"
         ]
       ],
       "fullscreen": true
+    },
+    {
+      "name": "SETTINGS",
+      "kind": "settings",
+      "settings": true,
+      "title": "设置"
     }
   ],
   "settings": [
     {
       "key": "cluster",
-      "label": "Show camera on the centre display",
+      "label": "在中控屏显示摄像头画面",
       "type": "bool",
       "default": true
     },
     {
       "key": "camera",
-      "label": "Enable camera",
+      "label": "启用摄像头",
       "type": "bool",
       "default": true
     },
     {
       "key": "front",
-      "label": "Without a signal: the front camera on the centre display",
+      "label": "无转向信号时显示前置摄像头",
       "type": "bool",
       "default": false
     },
     {
       "key": "night",
-      "label": "Night look: black and white, what the lights hit in bright white",
+      "label": "夜间模式：黑白画面并增强受光区域",
       "type": "bool",
       "default": false
     },
     {
       "key": "hold",
-      "label": "Keep showing after the signal stops",
+      "label": "转向灯关闭后继续显示",
       "type": "choice",
       "default": "1500",
       "options": [
         [
           "1000",
-          "1 second"
+          "1 秒"
         ],
         [
           "1500",
-          "1.5 seconds"
+          "1.5 秒"
         ],
         [
           "2500",
-          "2.5 seconds"
+          "2.5 秒"
         ],
         [
           "4000",
-          "4 seconds"
+          "4 秒"
         ]
       ]
     }

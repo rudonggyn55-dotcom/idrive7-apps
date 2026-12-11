@@ -3,6 +3,7 @@ import importlib.util
 import json
 import shutil
 import tempfile
+import tarfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -30,6 +31,17 @@ def check(name):
         if name == 'render':
             module.ELF = dest / 'build/target/mgu-render'
         module.main()
+        for package in module.ARTIFACTS.glob('*.tgz'):
+            with tarfile.open(package, 'r:gz') as archive:
+                names = archive.getnames()
+                assert names == sorted(names)
+                for member in archive.getmembers():
+                    assert member.isfile(), member.name
+                    raw = archive.extractfile(member).read()
+                    text = member.name + '\n' + ('' if raw.startswith(b'\x7fELF') else raw.decode('utf-8', 'ignore'))
+                    for forbidden in ('/run/mgu-render/', '/run/mgu-renderd/', '/run/amn-sideview-cam/',
+                                      '/dev/shm/mgu-video-amn-sideview\n', 'mgu-render.service', 'idrive7-renderd'):
+                        assert forbidden not in text, (package.name, member.name, forbidden)
         report = json.loads((module.ARTIFACTS / 'package-audit.json').read_text(encoding='utf-8'))
         assert report['archive_audit'] == 'passed'
         for field, value in [('postInstall', ['touch', '/tmp/forbidden']),

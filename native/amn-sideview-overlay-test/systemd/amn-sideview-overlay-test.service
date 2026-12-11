@@ -1,5 +1,5 @@
 [Unit]
-Description=Side View isolated test overlay
+Description=侧视测试后台浮层
 Requires=amn-sideview-render-test.service amn-sideview-cam-test.service
 After=amn-sideview-render-test.service amn-sideview-cam-test.service
 PartOf=amn-sideview-render-test.service amn-sideview-cam-test.service

@@ -1,5 +1,5 @@
 [Unit]
-Description=On-demand control socket for Side View vehicle test
+Description=侧视测试按需控制 Socket
 
 [Socket]
 ListenStream=/run/amn-sideview-session-test/session.sock

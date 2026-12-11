@@ -33,12 +33,6 @@ const fs = require('fs');
 const EventEmitter = require('events');
 const rec = require('./record');
 
-// the Store's renderer (mgu-render) first, then the community socket (an older renderer, or mgu-render's
-// link): an older renderer still installed beside mgu-render never gets the apps
-// amn (Nov 17 2026): the community renderer (idrive7-renderd, the kit's own) first, as upstream does; mgu-store's
-// mgu-render only where it is missing. On the car with both installed, mgu-render named our apps in front but never
-// drew them (no X_STATE after the first, every app in the HMI's frame with its bar buttons), while idrive7-renderd
-// drew every other kit app (Car Lyrics: touch diverted, controller held).
 // This copy is packaged only with amn-sideview-overlay-test. Never fall back to a production renderer socket.
 const SOCKETS = ['/run/amn-sideview-render-test/render.sock'];
 const SOCKET = SOCKETS[0];

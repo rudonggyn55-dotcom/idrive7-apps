@@ -49,10 +49,10 @@ function stop(done) {
     busy = true;
     if (expiry) { clearTimeout(expiry); expiry = null; }
     if (monitor) { clearInterval(monitor); monitor = null; }
-    writeStatus('stopping', 'Releasing camera and overlay');
+    writeStatus('stopping', '正在释放摄像头并关闭浮层');
     setTimeout(() => sequence(UNITS.slice().reverse(), 'stop', (err) => {
         active = false; busy = false;
-        writeStatus(err ? 'error' : 'stopped', err || 'Test services stopped');
+        writeStatus(err ? 'error' : 'stopped', err || '测试服务已停止');
         if (done) done(err);
     }), 9000);
 }
@@ -61,11 +61,11 @@ function handle(command, done) {
         if (busy) { done('busy'); return; }
         if (active) { done(null); return; }
         if (productionCameraClaimPresent()) {
-            done('Production Side View still holds a camera claim; stop it normally before starting the isolated test');
+            done('原侧视应用仍占用摄像头，请先正常退出，再启动隔离测试');
             return;
         }
         busy = true;
-        writeStatus('starting', 'Starting isolated test services');
+        writeStatus('starting', '正在启动隔离测试服务');
         sequence(UNITS, 'start', (err) => {
             busy = false;
             if (err) {
@@ -73,14 +73,14 @@ function handle(command, done) {
                 return;
             }
             active = true;
-            writeStatus('running', 'Test session active');
+            writeStatus('running', '测试会话运行中');
             expiry = setTimeout(() => stop(), MAX_MS);
             monitor = setInterval(() => {
                 if (busy || !active) return;
                 child.execFile('/bin/systemctl', ['is-active'].concat(UNITS), { timeout: 15000 }, (checkErr, stdout) => {
                     if (checkErr || String(stdout).trim().split(/\s+/).length !== UNITS.length ||
                         String(stdout).trim().split(/\s+/).some((state) => state !== 'active')) {
-                        writeStatus('error', 'A test service exited; stopping the remaining test services');
+                        writeStatus('error', '检测到测试服务退出，正在停止其余测试服务');
                         stop();
                     }
                 });
@@ -109,9 +109,9 @@ const server = net.createServer((socket) => {
         replied = true;
         let request;
         try { request = JSON.parse(input.slice(0, end)); }
-        catch (e) { socket.end(JSON.stringify({ state: 'error', text: 'Invalid request' }) + '\n'); return; }
+        catch (e) { socket.end(JSON.stringify({ state: 'error', text: '请求格式无效' }) + '\n'); return; }
         handle(request && request.cmd, (err) => {
-            socket.end(JSON.stringify({ state: err ? 'error' : request.cmd === 'start' ? 'running' : 'stopped', text: err || 'accepted' }) + '\n');
+            socket.end(JSON.stringify({ state: err ? 'error' : request.cmd === 'start' ? 'running' : 'stopped', text: err || '已受理' }) + '\n');
         });
     });
 });

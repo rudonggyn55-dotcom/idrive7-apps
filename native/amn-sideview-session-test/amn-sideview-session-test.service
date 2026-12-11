@@ -1,5 +1,5 @@
 [Unit]
-Description=On-demand Side View test supervisor
+Description=侧视测试按需会话监督器
 Requires=amn-sideview-session-test.socket
 After=amn-sideview-session-test.socket
 

@@ -10,7 +10,12 @@ on:
       - 'native/amn-sideview-session-test/**'
       - 'native/amn-sideview-cam-test/component.json'
       - 'native/amn-sideview-cam-test/amn-sideview-cam-test.conf'
+      - 'native/amn-sideview-cam-test/systemd/**'
+      - 'apps/amn_sideview_test/**'
+      - 'kit/tools/build.py'
+      - 'kit/tools/localize.py'
       - 'tests/sideview/overlay.test.js'
+      - 'tests/sideview/chinese-locale.test.js'
       - 'tests/sideview/package-audit.test.py'
       - '.github/workflows/sideview-background-overlay.yml'
 permissions:
@@ -23,6 +28,11 @@ jobs:
       - uses: actions/checkout@v5
       - name: Check package audit rejection cases
         run: python3 tests/sideview/package-audit.test.py
+      - name: Build Chinese-first Side View test app
+        run: |
+          mkdir -p oap-sdk
+          printf '%s\n' 'module.exports = {};' > oap-sdk/index.js
+          python3 kit/tools/build.py amn_sideview_test
       - name: Prepare build report directory
         run: mkdir -p native/amn-sideview-render-test/artifacts
       - name: Build renderer target and run ABI audit
@@ -42,6 +52,7 @@ jobs:
       - name: Package and audit isolated components
         run: |
           set -euxo pipefail
+          trap 'echo "::error::Component packaging or archive audit failed at line $LINENO"' ERR
           python3 -B native/amn-sideview-render-test/package.py
           python3 -B native/amn-sideview-overlay-test/package.py
           python3 -B native/amn-sideview-session-test/package.py
@@ -65,10 +76,13 @@ jobs:
                   print(tgz, hashlib.sha256(tgz.read_bytes()).hexdigest())
           PY
       - name: Run overlay protocol regression test
-        run: node tests/sideview/overlay.test.js
+        run: |
+          node tests/sideview/overlay.test.js
+          node tests/sideview/chinese-locale.test.js
       - name: Collect audited component packages and build reports
         run: |
           mkdir -p dist/sideview-background-overlay
+          cp dist/amn_sideview_test@* dist/sideview-background-overlay/
           cp native/amn-sideview-render-test/artifacts/* dist/sideview-background-overlay/
           cp native/amn-sideview-overlay-test/artifacts/* dist/sideview-background-overlay/
           cp native/amn-sideview-session-test/artifacts/* dist/sideview-background-overlay/
@@ -77,7 +91,7 @@ jobs:
           cp native/amn-sideview-render-test/artifacts/package-audit.json dist/sideview-background-overlay/renderer-package-audit.json
           cp native/amn-sideview-overlay-test/artifacts/package-audit.json dist/sideview-background-overlay/overlay-package-audit.json
           cp native/amn-sideview-session-test/artifacts/package-audit.json dist/sideview-background-overlay/session-package-audit.json
-          (cd dist/sideview-background-overlay && sha256sum *.tgz > SHA256SUMS)
+          (cd dist/sideview-background-overlay && sha256sum *.mgu *.tgz > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
           name: sideview-background-overlay-test

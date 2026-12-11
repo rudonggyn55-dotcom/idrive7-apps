@@ -3,8 +3,8 @@
   "kind": "tool",
   "version": "0.1.2",
   "license": "GPL-3.0-or-later",
-  "title": "Side View isolated camera test source",
-  "description": "Test-only camera decoder with separate control, status, log, state and MGVF paths. It never publishes to the instrument cluster or HUD and has no renderer service dependency.",
+  "title": "侧视测试摄像头解码器",
+  "description": "仅供测试使用的摄像头解码器，使用独立控制、状态、日志、数据和 MGVF 视频帧路径，不向仪表或 HUD 输出，也不依赖渲染器服务。",
   "requires": {
     "mgu-deploy": "0.7.0"
   },

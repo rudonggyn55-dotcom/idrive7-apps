@@ -11,6 +11,7 @@ const fs = require('fs');
 const path = require('path');
 const mgu = require('./kit/mgu');
 const { Canvas } = require('./kit/canvas');
+require('./locale').install(Canvas);
 const { Turn, CAPTURE_MS } = require('./turn');
 // 0.2.0: the turn signals straight from the light module (de.bmw.body.Light); the taught light status is the fallback
 const { Indicators } = require('./indicators');

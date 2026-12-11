@@ -1,5 +1,5 @@
 [Unit]
-Description=Side View isolated camera test source
+Description=侧视测试摄像头解码器
 After=ufipc_daemon.service avbstreamhandler.service
 
 [Service]
