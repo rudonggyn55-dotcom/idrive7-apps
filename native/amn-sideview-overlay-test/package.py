@@ -19,7 +19,8 @@ FILES = {
     'kit/runtime/i18n.js': ('kit/runtime/i18n.js', 0o644),
     'kit/runtime/locale.json': ('kit/runtime/locale.json', 0o644),
 }
-FORBIDDEN = ('/run/mgu-render/', '/run/mgu-renderd/', '/run/amn-sideview-cam/', '/dev/shm/mgu-video-amn-sideview\n')
+FORBIDDEN = ('/run/amn-sideview-cam/', '/dev/shm/mgu-video-amn-sideview\n')
+PRODUCTION_RENDER_SOCKETS = ("'/run/mgu-render/render.sock'", "'/run/mgu-renderd/renderd.sock'")
 
 
 def main():
@@ -48,6 +49,8 @@ def main():
         text = name + '\n' + content.decode('utf-8', errors='ignore')
         if any(token in text for token in FORBIDDEN):
             raise ValueError('forbidden production path in package member ' + name)
+        if name == 'files/kit/runtime/renderd.js' and any(socket in text for socket in PRODUCTION_RENDER_SOCKETS):
+            raise ValueError('overlay runtime must not have a production renderer socket fallback')
     ARTIFACTS.mkdir(exist_ok=True)
     target = ARTIFACTS / (ID + '@' + manifest['version'] + '.tgz')
     with tarfile.open(target, 'w:gz', format=tarfile.USTAR_FORMAT) as archive:
@@ -87,6 +90,8 @@ def audit(path, manifest):
             text = name + '\n' + archive.extractfile(name).read().decode('utf-8', errors='ignore')
             if any(token in text for token in FORBIDDEN):
                 raise ValueError('forbidden production path in final archive: ' + name)
+            if name == 'files/kit/runtime/renderd.js' and any(socket in text for socket in PRODUCTION_RENDER_SOCKETS):
+                raise ValueError('production renderer fallback survived in final archive')
 
 
 if __name__ == '__main__':

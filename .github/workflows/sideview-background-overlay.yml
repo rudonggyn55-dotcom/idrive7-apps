@@ -41,9 +41,10 @@ jobs:
           mkdir -p dist/sideview-background-overlay
       - name: Package and audit isolated components
         run: |
-          python3 native/amn-sideview-render-test/package.py
-          python3 native/amn-sideview-overlay-test/package.py
-          python3 native/amn-sideview-session-test/package.py
+          set -euxo pipefail
+          python3 -B native/amn-sideview-render-test/package.py
+          python3 -B native/amn-sideview-overlay-test/package.py
+          python3 -B native/amn-sideview-session-test/package.py
           python3 - <<'PY'
           import hashlib, tarfile
           from pathlib import Path
