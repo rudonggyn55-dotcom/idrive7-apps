@@ -24,6 +24,7 @@ const ACTIVE = { 7: 'left', 9: 'left', 18: 'left', 20: 'left', 22: 'left', 8: 'r
     FAS_RICHTUNGSBLINKEN_MIDPRIO_RECHTS: 'right', FAS_RICHTUNGSBLINKEN_HIGHPRIO_RECHTS: 'right', BLINKEN_AUS: 'off' };
 
 const key = (x) => (typeof x === 'string' && /^\s*\d+\s*$/.test(x) ? Number(x) : x);
+const EVENT_GAP_MS = 2500;
 /** A StatusFunctionsIndicators(2) value -> 'left' | 'right' | 'hazard' | 'off' | 'other' | null (nothing readable). */
 function decode(v) {
     if (!v || typeof v !== 'object') return null;
@@ -58,4 +59,19 @@ class Indicators {
     lit(side) { return this.state === side || (side && this.state === 'hazard'); }
 }
 
-module.exports = { Indicators, decode };
+class TurnEvents {
+    constructor() { this.event = 1; this.key = null; this.at = 0; }
+    update(side, testUntil, now) {
+        if (!side) {
+            if (this.key && now - this.at > EVENT_GAP_MS) { this.key = null; this.at = 0; }
+            return this.event;
+        }
+        const nextKey = testUntil ? 'test:' + testUntil : 'signal:' + side;
+        if (nextKey !== this.key || now - this.at > EVENT_GAP_MS) this.event++;
+        this.key = nextKey;
+        this.at = now;
+        return this.event;
+    }
+}
+
+module.exports = { Indicators, TurnEvents, decode };

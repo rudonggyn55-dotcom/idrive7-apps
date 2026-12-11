@@ -12,7 +12,7 @@ const { Canvas } = require('./kit/canvas');
 require('./locale').install(Canvas);
 const { Turn, CAPTURE_MS } = require('./turn');
 // 0.2.0: the turn signals straight from the light module (de.bmw.body.Light); the taught light status is the fallback
-const { Indicators } = require('./indicators');
+const { Indicators, TurnEvents } = require('./indicators');
 const camprobe = require('./camprobe');
 const { Camera } = require('./camera_source');
 const { OverlaySession } = require('./overlay_session');
@@ -24,7 +24,7 @@ const G = require('./kit/gauges');
 const fonts = require('./kit/fonts');
 const pack = require('./kit/pack');
 
-const VERSION = '0.5.2';
+const VERSION = '0.5.3';
 const W = 1600, H = 520;
 const LIGHT = ['de.bmw.infotainment.vehicle.Vehicle2', '1', 'statusLightStatus'];
 const BODY_LIGHT = ['de.bmw.body.Light', '1', ['StatusFunctionsIndicators', 'StatusFunctionsIndicators2']];
@@ -132,7 +132,7 @@ mgu.run({
                 cookieFile: path.join(ctx.dataDir || __dirname, 'camera-cookie') });
             cam.start();
             let lastSide = null;
-            let event = 1, lastTurn = null;
+            const turnEvents = new TurnEvents();
             const monitor = setInterval(guard('tick', () => {
                 const now = Date.now();
                 const done = T.tick(now);
@@ -144,10 +144,7 @@ mgu.run({
                 let side = settings.get('cluster') && ready() ? sideNow(now) : null;
                 if (test && now < test.until) side = test.side; else test = null;
                 if (side !== lastSide) { log.info('side: ' + (side || 'none')); lastSide = side; }
-                // Blink transitions belong to one turn. Keep its event stable until the held side clears.
-                const turn = side ? (test && now < test.until ? 'test:' + test.until : side) : null;
-                if (turn !== null && lastTurn !== turn) event++;
-                lastTurn = turn;
+                const event = turnEvents.update(side, test && now < test.until ? test.until : 0, now);
                 const front = settings.get('cluster') && settings.get('front') === true && ready();
                 wantedView = !stopping && session.state === 'running' && camOn() && !hazards(now) && !cam.parking()
                     ? side || (front ? 'front' : null) : null;

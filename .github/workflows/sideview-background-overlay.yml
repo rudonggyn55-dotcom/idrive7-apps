@@ -15,6 +15,7 @@ on:
       - 'kit/tools/build.py'
       - 'kit/tools/localize.py'
       - 'tests/sideview/overlay.test.js'
+      - 'tests/sideview/turn-events.test.js'
       - 'tests/sideview/chinese-locale.test.js'
       - 'tests/sideview/package-audit.test.py'
       - '.github/workflows/sideview-background-overlay.yml'
@@ -78,6 +79,7 @@ jobs:
       - name: Run overlay protocol regression test
         run: |
           node tests/sideview/overlay.test.js
+          node tests/sideview/turn-events.test.js
           node tests/sideview/chinese-locale.test.js
       - name: Collect audited component packages and build reports
         run: |
