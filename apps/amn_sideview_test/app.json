@@ -1,8 +1,8 @@
 {
   "id": "amn_sideview_test",
   "title": "侧视摄像头测试",
-  "description": "手动启动的侧视摄像头测试应用，使用独立视频解码器，在中控屏验证转向灯触发的视频画面。",
-  "version": "0.5.1",
+  "description": "手动启动侧视后台浮层，在中控屏显示转向灯对应的摄像头画面。",
+  "version": "0.5.2",
   "vendor": "amn",
   "repoCredit": false,
   "mguAppStartType": "manually",
@@ -35,6 +35,10 @@
       "kind": "canvas",
       "title": "侧视摄像头测试",
       "buttons": [
+        [
+          "BTN_OVERLAY",
+          "启动或停止后台浮层"
+        ],
         [
           "BTN_OFF",
           "转向灯关闭"

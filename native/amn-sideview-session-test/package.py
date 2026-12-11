@@ -23,8 +23,8 @@ def main():
         raise ValueError('unexpected session component id')
     allowed = {'id', 'kind', 'version', 'title', 'description', 'requires', 'mguHmi', 'files', 'units', 'enable', 'uninstallable'}
     if set(manifest) - allowed or manifest['requires'] != {
-        'mgu-deploy': '0.7.0', 'amn-sideview-render-test': '0.1.0',
-        'amn-sideview-cam-test': '0.1.2', 'amn-sideview-overlay-test': '0.1.0'
+        'mgu-deploy': '0.7.0', 'amn-sideview-render-test': '0.1.1',
+        'amn-sideview-cam-test': '0.1.2', 'amn-sideview-overlay-test': '0.1.1'
     } or manifest.get('enable') != [{'unit': 'amn-sideview-session-test.socket', 'target': 'sockets.target'}]:
         raise ValueError('unexpected session manifest hook, dependency or enable policy')
     members = {}

@@ -36,12 +36,13 @@ function decode(v) {
 }
 
 class Indicators {
-    constructor() { this.state = null; this.prev = null; this.offAt = -1e9; this.at = 0; this.n = 0; this.raw = null; }
+    constructor() { this.state = null; this.prev = null; this.offAt = -1e9; this.onset = 0; this.at = 0; this.n = 0; this.raw = null; }
     /** A new value of either field. Returns the decoded state. */
     feed(v, now) {
         const s = decode(v);
         this.n++; this.at = now; this.raw = v;
         if (s === null) return s;
+        if (s !== this.state && (s === 'left' || s === 'right')) this.onset = now;
         if ((this.state === 'left' || this.state === 'right') && s !== this.state) { this.prev = this.state; this.offAt = now; }
         this.state = s;
         return s;

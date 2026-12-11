@@ -47,6 +47,7 @@ const CLAIM = 9, TOUCH = 105, CLOSED = 106;
 // mgu-render/1 (mgu-store native/mgu-render/PROTOCOL.md)
 const X = { MODE: 0x4d520001, GRAB: 0x4d520002, READY: 0x4d520101, STATE: 0x4d520102, CCU: 0x4d520103 };
 const X_MODE_LAYER = 1;
+const OVERLAY_CLOSE_RECT = 0x4d520009, OVERLAY_CLOSE = 0x4d520106;
 // MODE 2 is the renderer's in-page drawing ("embed"); 3 the home-screen widget's stream surface. X_READY's second
 // word says which modes are offered now (bit 0 layer, bit 1 embed, bit 2 widget); its third is caps (32 there is
 // "embed frames drawn zero-copy", not a mode)
@@ -263,6 +264,7 @@ class RenderClient extends EventEmitter {
                 const modes = p.readUInt32LE(4), caps = p.readUInt32LE(8);
                 this.native = true;
                 this.info = { touch: !!(caps & 1), controller: !!(caps & 2), frontGate: !!(caps & 4), video: !!(caps & 16), sideviewOverlay: !!(caps & 1024), widget: !!(modes & MODE_WIDGET_BIT) };
+                this.info.overlayClose = !!(caps & 2048);
             } else if (type === E.READY) {
                 if (this.widget && !(this.native && this.info && this.info.widget)) {
                     // no widget surface on this renderer: nothing is sent, the caller closes this connection
@@ -280,12 +282,13 @@ class RenderClient extends EventEmitter {
                     (this.native ? ', mgu-render/1 ' + JSON.stringify(this.info) : this.opts.native ? ', upstream dialect (no mgu-render/1)' : ''));
                 if (this.native) this._write(this._u32msg(X.MODE, [this.widget ? X_MODE_WIDGET : X_MODE_LAYER]));
                 else if (this.grabbing && this.opts.native) this._write(this._u32msg(M.GRAB, [1]));
-                this.emit('ready', this.screen);
-                // after the app's placement (sent in 'ready'): SHOW again. A SHOW sent before the renderer
-                // knew where the app goes (or before X_MODE) left the first app opened after start blank.
+                // Restore placement first so the ready handler can configure a region on the new surface.
                 if (this.placement) this._sendPlace();
+                this.emit('ready', this.screen);
                 if (this.visible) this._write(this._u32msg(M.SHOW, [1]));
                 if (this.native && this.grabbing) this._sendGrab(1);
+            } else if (type === OVERLAY_CLOSE && this.info && this.info.overlayClose && p.length === 0) {
+                this.emit('overlayClose');
             } else if (this.native && type === X.STATE && p.length >= 12) {
                 const on = !!p.readUInt32LE(4), front = !!p.readUInt32LE(8);
                 if (on !== this.onScreen) this.log.info('renderd: ' + (on ? 'on screen' : 'not on screen') + (front ? '' : ' (not in front)'));
@@ -360,6 +363,10 @@ class RenderClient extends EventEmitter {
         if (!this.ready || !this.native || !this.info || !this.info.video) return false;
         const head = Buffer.alloc(4); head.writeUInt32LE(id, 0);
         return this._write(msg(VIDEO_MSG.VIDEO, Buffer.concat([head, Buffer.from(file, 'utf8'), Buffer.from([0])])));
+    }
+    setOverlayCloseRect(x, y, width, height) {
+        if (this.ready && this.info && this.info.overlayClose)
+            this._write(this._u32msg(OVERLAY_CLOSE_RECT, [x, y, width, height]));
     }
     show(on) {
         on = !!on;

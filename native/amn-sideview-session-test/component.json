@@ -1,14 +1,14 @@
 {
   "id": "amn-sideview-session-test",
   "kind": "tool",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "title": "侧视测试会话控制器",
-  "description": "仅在用户手动打开测试应用并明确操作后启动或停止隔离测试服务。测试会话最长五分钟，到时自动停止。",
+  "description": "从测试应用手动启动或停止后台浮层。应用连接保持时，测试会话在后台继续运行。",
   "requires": {
     "mgu-deploy": "0.7.0",
-    "amn-sideview-render-test": "0.1.0",
+    "amn-sideview-render-test": "0.1.1",
     "amn-sideview-cam-test": "0.1.2",
-    "amn-sideview-overlay-test": "0.1.0"
+    "amn-sideview-overlay-test": "0.1.1"
   },
   "mguHmi": [
     "ID7"

@@ -1,7 +1,7 @@
 {
   "id": "amn-sideview-render-test",
   "kind": "tool",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "title": "侧视测试专用渲染器",
   "description": "独立的 ID7 测试渲染器，使用专属 IVI 编号和私有 Socket。已关闭触摸转发、CCU Socket、输入门控、嵌入显示和共享 Socket，仅由侧视测试会话显式启动。",
   "requires": {

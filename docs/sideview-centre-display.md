@@ -137,7 +137,7 @@ Light SOME/IP → camera.js / ICAM2Proxy → 原车 H.264 媒体总线 → Video
 
 ### 服务启动和停止
 
-测试 app 需要用户手动打开，提供 **Start isolated test** 和 **Stop test**。唯一安装后启用的测试 unit 是 `amn-sideview-session-test.socket`：它只监听专用控制路径，车辆启动时不会启动摄像头或 renderer。UI 收到 Start 后，root supervisor 顺序启动测试 renderer、测试 camera、测试 overlay；收到 Stop 时先发布 `stopping`，等待 1.2 秒让 app 的 ICAM client 发出 standby/detach，再按 overlay、camera、renderer 顺序停止。每次会话最长五分钟。应用的 camera `enabled` 也受 session 状态门控，测试未启动时不会申请 ICAM cookie。
+测试 app 需要用户手动打开并启用“后台浮层”。唯一安装后启用的测试 unit 是 `amn-sideview-session-test.socket`：它只监听专用控制路径，车辆启动时不会启动摄像头或 renderer。UI 收到启动操作后，root supervisor 顺序启动测试 renderer、测试 camera、测试 overlay。app 保持 session 控制连接并在后台继续监听，正常关闭时让 camera standby/detach 后停止 overlay、camera、renderer。后台会话会随控制连接丢失或服务异常关闭。应用的 camera `enabled` 受 session 状态门控，测试未启动时不会申请 ICAM cookie。
 
 测试 renderer 配置将 `local_conf`、community/shared socket、display-bridge socket、foreground gate、controller gate、embed、touch、yield surfaces 都禁用；启动时再对这些配置值做 fail-closed 检查。renderer 只接受 root UID 下 app ID 精确等于 `amn-sideview-overlay-test` 的 native client，并只给该客户端测试 overlay capability。触摸与 controller capability 不开放。IVI controller 的 layer/surface 列举回调会检查测试 ID 范围；若启动前该范围已使用，renderer 拒绝启动。活动 overlay 每 500ms 重新置顶，车辆上仍需确认系统合成顺序和闪烁。
 

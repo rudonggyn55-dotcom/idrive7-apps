@@ -149,6 +149,8 @@ typedef struct client {
     int shown_on;           /* shown at the last apply_visibility */
     uint64_t drop_t; int drops; /* the layer taken off while shown: when the current 10 s began, how often since */
     struct wl_callback *frame_cb;
+    int close_rect[4];
+    int close_input_on;
     /* frames */
     uint32_t *frame; size_t frame_words, frame_cap;
     int dirty;              /* a frame arrived that is not on screen yet */
@@ -195,6 +197,14 @@ typedef struct client {
 } client;
 
 static client *clients[MAX_CLIENTS];
+static struct wl_seat *close_seat;
+static struct wl_touch *close_touch;
+static uint32_t close_seat_name;
+static client *close_target;
+static int32_t close_id;
+
+static void setup_close_input(client *c, int visible);
+static const struct wl_seat_listener close_seat_listener;
 _Static_assert(KIT_MAX_APPS >= MAX_CLIENTS && POOLS_GRANTS >= MAX_CLIENTS, "an entry for each app connected at once");
 static struct kit kit;
 static struct pools pools;
@@ -306,12 +316,23 @@ static void reg_global(void *d, struct wl_registry *r, uint32_t name, const char
     else if (!strcmp(iface, "ivi_controller")) {
         ictl = wl_registry_bind(r, name, &ivi_controller_interface, 1);
         ivi_controller_add_listener(ictl, &ctl_listener, NULL);
+    } else if (!strcmp(iface, "wl_seat") && !close_seat) {
+        close_seat = wl_registry_bind(r, name, &wl_seat_interface, ver < 3 ? ver : 3);
+        close_seat_name = name;
+        wl_seat_add_listener(close_seat, &close_seat_listener, NULL);
     } else if (!strcmp(iface, "wl_output")) {
         struct wl_output *o = wl_registry_bind(r, name, &wl_output_interface, ver < 2 ? ver : 2);
         wl_output_add_listener(o, &out_listener, (void *)(intptr_t)(++noutputs));
     }
 }
-static void reg_remove(void *d, struct wl_registry *r, uint32_t n) { (void)d, (void)r, (void)n; }
+static void close_capabilities(void *data, struct wl_seat *seat, uint32_t capabilities);
+static void reg_remove(void *d, struct wl_registry *r, uint32_t n) {
+    (void)d; (void)r;
+    if (!close_seat || n != close_seat_name) return;
+    close_capabilities(NULL, close_seat, 0);
+    wl_seat_destroy(close_seat);
+    close_seat = NULL;
+}
 static const struct wl_registry_listener reg_listener = { reg_global, reg_remove };
 
 static int egl_setup(EGLNativeDisplayType nd, int pbuffer) {
@@ -484,6 +505,20 @@ static void origin(const client *c, float *x, float *y) {
 }
 
 static void layer_put(client *c);
+static void setup_close_input(client *c, int visible) {
+    int enabled = visible && close_touch && c->close_rect[2] > 0;
+    if (!c->ws || c->close_input_on == enabled) return;
+    struct wl_region *region = wl_compositor_create_region(comp);
+    if (!region) return;
+    if (enabled)
+        wl_region_add(region, c->close_rect[0], c->close_rect[1], c->close_rect[2], c->close_rect[3]);
+    wl_surface_set_input_region(c->ws, region);
+    wl_region_destroy(region);
+    wl_surface_commit(c->ws);
+    c->close_input_on = enabled;
+    if (!enabled && close_target == c) close_target = NULL;
+}
+
 static void apply_visibility(client *c) {
     if (!c->cl) return;
     int on = shown(c);                                     /* never show an empty or dead surface */
@@ -492,6 +527,7 @@ static void apply_visibility(client *c) {
         if (!c->listed) layer_put(c);
     }
     c->shown_on = on;
+    setup_close_input(c, on);
     ivi_controller_layer_set_visibility(c->cl, on);
     ivi_controller_surface_set_visibility(c->cs, on);
     ivi_controller_commit_changes(ictl);
@@ -555,7 +591,69 @@ static void update_all(void) {
 }
 
 /* ---------------- layer surfaces ---------------- */
+static int inside_close(const client *c, wl_fixed_t x, wl_fixed_t y) {
+    int px = wl_fixed_to_int(x), py = wl_fixed_to_int(y);
+    const int *r = c->close_rect;
+    return px >= r[0] && px < r[0] + r[2] && py >= r[1] && py < r[1] + r[3];
+}
+
+static void close_down(void *data, struct wl_touch *touch, uint32_t serial, uint32_t time,
+                       struct wl_surface *surface, int32_t id, wl_fixed_t x, wl_fixed_t y) {
+    if (close_target) { close_target = NULL; return; }
+    for (int i = 0; i < MAX_CLIENTS; ++i) {
+        client *c = clients[i];
+        if (c && c->ws == surface && c->close_input_on && inside_close(c, x, y)) {
+            close_target = c;
+            close_id = id;
+            return;
+        }
+    }
+}
+
+static void close_up(void *data, struct wl_touch *touch, uint32_t serial, uint32_t time, int32_t id) {
+    client *c = close_target;
+    if (!c || close_id != id) return;
+    close_target = NULL;
+    if (!shown(c)) return;
+    send_msg(c, X_OVERLAY_CLOSE, NULL, 0);
+    log_info("%s: close button tapped", c->app);
+}
+
+static void close_motion(void *data, struct wl_touch *touch, uint32_t time, int32_t id, wl_fixed_t x, wl_fixed_t y) {
+    if (close_target && close_id == id && !inside_close(close_target, x, y)) close_target = NULL;
+}
+static void close_frame(void *data, struct wl_touch *touch) {}
+static void close_cancel(void *data, struct wl_touch *touch) { close_target = NULL; }
+static const struct wl_touch_listener close_touch_listener = {
+    .down = close_down, .up = close_up, .motion = close_motion, .frame = close_frame, .cancel = close_cancel,
+};
+
+static void close_capabilities(void *data, struct wl_seat *seat, uint32_t capabilities) {
+    if (capabilities & WL_SEAT_CAPABILITY_TOUCH) {
+        if (close_touch) return;
+        close_touch = wl_seat_get_touch(seat);
+        if (!close_touch) return;
+        wl_touch_add_listener(close_touch, &close_touch_listener, NULL);
+        log_info("Wayland touch available for overlay close button");
+    } else {
+        if (!close_touch) return;
+        if (wl_proxy_get_version((struct wl_proxy *)close_touch) >= WL_TOUCH_RELEASE_SINCE_VERSION)
+            wl_touch_release(close_touch);
+        else wl_touch_destroy(close_touch);
+        close_touch = NULL;
+        close_target = NULL;
+    }
+    for (int i = 0; i < MAX_CLIENTS; ++i)
+        if (clients[i]) setup_close_input(clients[i], shown(clients[i]));
+}
+static void close_seat_label(void *data, struct wl_seat *seat, const char *name) {}
+static const struct wl_seat_listener close_seat_listener = {
+    .capabilities = close_capabilities, .name = close_seat_label,
+};
+
 static void surface_destroy(client *c) {
+    if (close_target == c) close_target = NULL;
+    c->close_input_on = 0;
     if (c->frame_cb) { wl_callback_destroy(c->frame_cb); c->frame_cb = NULL; }
     if (c->cl) { ivi_controller_layer_destroy(c->cl, 1); c->cl = NULL; }
     if (c->cs) { ivi_controller_surface_destroy(c->cs, 1); c->cs = NULL; }
@@ -614,7 +712,9 @@ static int surface_create(client *c) {
     c->parked = 0; c->idle_at = 0;
     uint32_t sid = SURF_BASE + c->slot, lid = LAYER_BASE + c->slot;
     c->ws = wl_compositor_create_surface(comp);
+    if (!c->ws) return -1;
     struct wl_region *empty = wl_compositor_create_region(comp);
+    if (!empty) { surface_destroy(c); return -1; }
     wl_surface_set_input_region(c->ws, empty);           /* input goes to the HMI underneath */
     wl_region_destroy(empty);
     c->is = ivi_application_surface_create(iapp, sid, c->ws);
@@ -1050,6 +1150,7 @@ static void hello(client *c, const uint8_t *p, uint32_t len) {
         int emb = 0, area[4];
         app_area(area);
         uint32_t caps = 1024u | CAP_PIXMAP | CAP_VIDEO | CAP_VIDEO_NV12 | CAP_PACKED;
+        if (close_touch) caps |= CAP_OVERLAY_CLOSE;
         /* a gate that cannot tell which app is in front would never show the app: no mode, the app keeps its own screens */
         uint32_t modes = 1u << (MODE_LAYER - 1);
         uint32_t x[15] = { MGU_NATIVE_VERSION, modes, caps };
@@ -1264,6 +1365,8 @@ static int handle(client *c, uint32_t type, const uint8_t *p, uint32_t len) {
             make_current_any(c);
             gfx_client_resize(&c->g);
             c->frames_shown = 0;
+            if (c->close_rect[0] + c->close_rect[2] > ww || c->close_rect[1] + c->close_rect[3] > hh)
+                memset(c->close_rect, 0, sizeof c->close_rect);
             if (c->mode == MODE_LAYER && surface_create(c) < 0) { send_error(c, "surface"); return -1; }
         } else if (c->mode == MODE_LAYER) {
             ivi_controller_layer_set_destination_rectangle(c->cl, x, y, ww, hh);
@@ -1273,6 +1376,15 @@ static int handle(client *c, uint32_t type, const uint8_t *p, uint32_t len) {
         }
         c->want_tick = 1;
         if (!c->frame_cb) send_tick(c);
+        return 0;
+    }
+    case X_OVERLAY_CLOSE_RECT: {
+        if (nw != 4 || !c->ws || w[0] >= (uint32_t)c->w || w[1] >= (uint32_t)c->h ||
+            !w[2] || w[2] > 64 || w[2] > (uint32_t)c->w - w[0] ||
+            !w[3] || w[3] > 64 || w[3] > (uint32_t)c->h - w[1]) return -1;
+        setup_close_input(c, 0);
+        for (int i = 0; i < 4; ++i) c->close_rect[i] = (int)w[i];
+        setup_close_input(c, shown(c));
         return 0;
     }
     case M_SHOW: {
@@ -1818,7 +1930,7 @@ int main(int argc, char **argv) {
     }
     log_info("compositor: %d screens, centre output %dx%d", nscreens, screen_w, screen_h);
     /* forks the guard: before the GL driver loads */
-    /* No touch, controller gate, foreground gate or embed setup in this test renderer. */
+    /* HMI touch forwarding, controller gate, foreground gate and embed are disabled. */
     if (egl_setup((EGLNativeDisplayType)dpy, 0) < 0) return 1;
     /* a context needs a surface to be made current on some drivers: a tiny one for resources and embed mode */
     struct wl_surface *ts = wl_compositor_create_surface(comp);

@@ -7,10 +7,10 @@
  *     once as an indirect client (clientAttach CLIENT_INDIRECT -> cookie), then changeState(cookie, { DR_ACTIVE,
  *     MODE_MOSAIK, perspective }) for a side (3 = the left camera alone, 4 = the right) and DR_STANDBY after it. The
  *     unit's interface catalogue (ICAM2Proxy extends CameraProxy) and Drive Recorder's view numbers, found on the car
- *     Nov 16 2026. On iDrive 7 the unit takes about 10 s after the attach to be ready, so the attach is made at start
- *     and kept while the app runs; it is given back (clientDetach) when the app stops or Camera is switched off.
+ *     On iDrive 7 the unit can take about 10 s after attach to be ready, so the claim warms up when the
+ *     overlay session starts. It is released when the session or Camera is switched off.
  *   - the picture: the isolated amn-sideview-cam-test decodes the camera unit's stream to its private MGVF file.
- *     This app draws that file through the existing centre display renderer. Its control socket takes {"cmd":"display",
+ *     The isolated overlay draws that file. The decoder's control socket takes {"cmd":"display",
  *     "on":"0"|"1"}: on while a side is wanted, off as soon as it is not. It reports
  *     {"ev":"status","state":"showing"|"idle"|"starting"|"waiting"|"off"|"error",...} every second.
  *
@@ -60,7 +60,6 @@ class Camera {
     }
 
     start() {
-        this._connect();
         this.timer = setInterval(() => { try { this._tick(); } catch (e) { this.log.warn('camera: tick ' + errText(e)); } }, 500);
         const sig = this.ctx.signals;
         if (!sig || !sig.watch) { this.pxErr = 'no SOME/IP in this app'; return; }
@@ -103,7 +102,7 @@ class Camera {
         });
     }
     _attach() {
-        if (!this.px || this.cookie !== null || this.attaching || !this.enabled()) return;
+        if (!this.px || this.cookie !== null || this.attaching || !this.enabled() || this.parking()) return;
         if (this.sub && !this.sub.available) return;              // the camera unit not offering its service yet
         if (!this.staleDone) {
             this.staleDone = true;
@@ -123,7 +122,8 @@ class Camera {
             this.attachErr = null;
             this.log.info('camera: attached, cookie ' + this.cookie);
             this.asked = undefined;                              // ask again with the cookie
-            this._ask();
+            if (this.enabled() && !this.parking()) this._ask();
+            else this.release();
         }, (e) => { this.attaching = false; this.attachErr = errText(e); this.log.warn('camera: attach ' + this.attachErr); });
     }
     /** The camera unit shows one of BMW's own camera screens (reversing, parking): hands off. */
@@ -136,10 +136,13 @@ class Camera {
         if (!want && (this.asked === undefined || this.asked === null || this.parking())) { this.asked = null; return; }
         const view = want ? VIEW[want] : (VIEW[this.asked] || 3);
         const app = want ? 'DR_ACTIVE' : 'DR_STANDBY';
-        const st = (a, m) => ({ cookie: this.cookie, desiredState: { application: a, mode: m, perspective: view } });
+        const cookie = this.cookie;
+        const st = (a, m) => ({ cookie: cookie, desiredState: { application: a, mode: m, perspective: view } });
         this.asking = true;
         this._call('changeState', st(app, 'MODE_MOSAIK'), st(WIRE[app], WIRE.MODE_MOSAIK)).then(() => {
-            this.asking = false; this.asked = want; this.askErr = null; this.askedAt = Date.now();
+            this.asking = false;
+            if (this.cookie !== cookie) return;
+            this.asked = want; this.askErr = null; this.askedAt = Date.now();
             this.log.info('camera: asked ' + app + ' / MODE_MOSAIK / ' + view);
             if (this.want !== want) this._ask();
         }, (e) => {
@@ -174,6 +177,7 @@ class Camera {
         if (!v || typeof v !== 'object' || !this.asked) return false;
         return /^(DR_ACTIVE|51)$/.test(String(enumName(v.application))) && Number(v.perspective) === VIEW[this.asked];
     }
+    confirmedView() { return this.cookie !== null && !this.asking && this.want === this.asked && !this.parking() && this._confirmed(); }
     /** 0.5.2: a view not confirmed in CONFIRM_MS is asked again; ASK_TRIES of those and the claim is made afresh. */
     _confirm() {
         if (!this.want || !this.asked || this.asked !== this.want || this.asking || this.cookie === null || this.parking()) return;
@@ -241,8 +245,16 @@ class Camera {
         if (this.cookie === null || !this.px) return Promise.resolve();
         const c = this.cookie;
         this.cookie = null; this.asked = undefined;
+        this.attaching = true;
         return this.ctx.signals.call(this.px, 'clientDetach', { cookie: c }, 3000)
-            .then(() => { this.log.info('camera: given back (cookie ' + c + ')'); this._hold(c, false); }, (e) => this.log.warn('camera: detach ' + errText(e)));
+            .then(() => {
+                this.attaching = false;
+                this.log.info('camera: given back (cookie ' + c + ')'); this._hold(c, false);
+            }, (e) => {
+                this.attaching = false;
+                this.staleDone = false;
+                this.log.warn('camera: detach ' + errText(e));
+            });
     }
 
     /* ---------- the tool's control socket ---------- */
@@ -284,11 +296,22 @@ class Camera {
     }
 
     _tick() {
+        if (!this.enabled()) {
+            if (this.cookie !== null) this.release();
+            this.set(null);
+            if (this.sock) this.sock.destroy();
+            this.sockTry = 0;
+            return;
+        }
         if (!this.sock && Date.now() - (this.sockTry || 0) > RECONNECT_MS) { this.sockTry = Date.now(); this._connect(); }
         const look = this.night() ? '1' : '0';
         if (this.sockUp && look !== this.sentLook && this._send({ cmd: 'look', on: look })) { this.sentLook = look; this.log.info('camera: look ' + (look === '1' ? 'night' : 'normal')); }
-        if (this.enabled()) { this._attach(); this._ask(); this._confirm(); }
-        else if (this.cookie !== null) this.release();
+        if (this.parking()) {
+            this.set(null);
+            if (this.cookie !== null) this.release();
+            return;
+        }
+        this._attach(); this._ask(); this._confirm();
         this._cluster();
     }
 

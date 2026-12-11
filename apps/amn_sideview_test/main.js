@@ -1,8 +1,6 @@
 'use strict';
 /**
- * Side View vehicle test app. It uses a dedicated camera decoder and the existing centre display
- * renderer. It does not install or manage the production camera or renderer. Manually launch it for
- * the vehicle test; stop the regular Side View app first because both request the same camera unit.
+ * Side View vehicle test app. The session and dedicated renderer handle video independently of this page.
  *
  * Node 8 only (the car's version): no ?. ?? import, object spread, class fields, optional catch binding.
  * Nothing may throw out of a callback: every callback goes through guard().
@@ -15,9 +13,9 @@ require('./locale').install(Canvas);
 const { Turn, CAPTURE_MS } = require('./turn');
 // 0.2.0: the turn signals straight from the light module (de.bmw.body.Light); the taught light status is the fallback
 const { Indicators } = require('./indicators');
-const PW = 760, PH = 420, BW = 230, BH = 64;
 const camprobe = require('./camprobe');
 const { Camera } = require('./camera_source');
+const { OverlaySession } = require('./overlay_session');
 // 0.5.0: the screen in IPTV's design (full screen: its rail, pills and cards), Inter as in HUD and IPTV
 // 0.5.1: the camera claim survives no update: kept in /dev/shm, an earlier copy's put on standby and given back at
 // start, and given back on SIGTERM (the cluster flickered between two views after a Store update)
@@ -26,10 +24,8 @@ const G = require('./kit/gauges');
 const fonts = require('./kit/fonts');
 const pack = require('./kit/pack');
 
-const VERSION = '0.5.0';
+const VERSION = '0.5.2';
 const W = 1600, H = 520;
-const VIDEO_ID = 901, VIDEO_FILE = '/dev/shm/mgu-video-amn-sideview-test';
-const VIDEO_STATUS = '/run/amn-sideview-cam-test/status.json';
 const LIGHT = ['de.bmw.infotainment.vehicle.Vehicle2', '1', 'statusLightStatus'];
 const BODY_LIGHT = ['de.bmw.body.Light', '1', ['StatusFunctionsIndicators', 'StatusFunctionsIndicators2']];
 const POLL_MS = 300;              // the light status re-read this often (the car may not notify each flash)
@@ -69,33 +65,6 @@ function arrow(cv, cx, cy, s, dir, c) {
     cv.quad([[base + dir * 1, cy - shaft / 2], [tail, cy - shaft / 2], [tail, cy + shaft / 2], [base + dir * 1, cy + shaft / 2]], c);
 }
 
-/** The cluster panel for a side (PW x PH, opaque RGBA); badge: the small one over the camera picture (BW x BH). */
-let camText = 'Camera feed not connected yet';
-function panelImage(side, badge) {
-    const dir = side === 'left' ? -1 : 1;
-    if (badge) {
-        const bv = new Canvas(BW, BH);
-        bv.clear('#000000');
-        bv.card(0, 0, BW, BH, BH / 2, [[0, '#141b28'], [1, '#06080d']]);
-        bv.strokeRoundRect(1, 1, BW - 2, BH - 2, BH / 2 - 1, 2, A(C.amber, 0.7));
-        arrow(bv, side === 'left' ? 46 : BW - 46, BH / 2, 46, dir, C.amber);
-        bv.text(side === 'left' ? 'LEFT' : 'RIGHT', side === 'left' ? 84 : BW - 84, BH / 2 + 12, 32, C.text, { font: 'bold', align: side === 'left' ? 'left' : 'right', spacing: 2 });
-        const bd = Buffer.from(bv.d.buffer, bv.d.byteOffset, bv.d.length);
-        for (let i = 3; i < bd.length; i += 4) bd[i] = 255;
-        return { w: BW, h: BH, d: Buffer.from(bd) };
-    }
-    const cv = new Canvas(PW, PH);
-    cv.clear('#000000');
-    cv.card(0, 0, PW, PH, 36, [[0, '#141b28'], [1, '#06080d']]);
-    cv.strokeRoundRect(1, 1, PW - 2, PH - 2, 35, 2, A(C.amber, 0.55));
-    arrow(cv, PW / 2, 150, 200, dir, C.amber);
-    cv.text(side === 'left' ? 'LEFT SIDE' : 'RIGHT SIDE', PW / 2, 300, 52, C.text, { font: 'bold', align: 'center', spacing: 3 });
-    cv.text(camText, PW / 2, 352, 26, C.dim, { font: 'label', align: 'center' });
-    const d = Buffer.from(cv.d.buffer, cv.d.byteOffset, cv.d.length);
-    for (let i = 3; i < d.length; i += 4) d[i] = 255;
-    return { w: PW, h: PH, d: Buffer.from(d) };
-}
-
 mgu.run({
     async start(ctx) {
         const { ui, settings, log } = ctx;
@@ -120,6 +89,11 @@ mgu.run({
             let toast = null;
             const say = (text, ms) => { toast = { text: text, until: Date.now() + (ms || 4000) }; };
             let page = 'main', cams = null, sigs = null, test = null, light = { state: 'connecting', n: 0, at: 0 };
+            let sessionText = '尚未启动', wantedView = null;
+            const session = new OverlaySession((state, message) => {
+                sessionText = state === 'running' ? '运行中，切回主页后继续监听' : message;
+                log.info('overlay session: ' + state + ' ' + message);
+            });
 
             /* ---------- the car's light status ---------- */
             if (ctx.signals && ctx.signals.watch) {
@@ -150,39 +124,16 @@ mgu.run({
                     .catch((e) => { D.err = e.message; log.warn('indicators: ' + e.message); });
             }
 
-            /* ---------- the cluster ---------- */
-            // CID-only: never create a Cluster renderer connection.
-            const panel = { view: () => ({ kind: 'off', text: 'Centre display only' }), show: () => {}, close: () => {} };
             const holdMs = () => Number(settings.get('hold')) || 1500;
             const camOn = () => settings.get('camera') !== false;
-            const cam = new Camera({ ctx: ctx, log: log, enabled: camOn, night: () => settings.get('night') === true,
+            let stopping = false;
+            const cam = new Camera({ ctx: ctx, log: log, enabled: () => !stopping && camOn() && session.state === 'running',
+                night: () => settings.get('night') === true,
                 cookieFile: path.join(ctx.dataDir || __dirname, 'camera-cookie') });
             cam.start();
-            let videoInode = null, videoCheckedAt = 0, videoFresh = false, videoActive = false;
-            function videoReady() {
-                const gpu = ctx.display && ctx.display.gpu;
-                if (!gpu || !gpu.ready || !gpu.native || !gpu.info || !gpu.info.video) return false;
-                const now = Date.now();
-                if (now - videoCheckedAt >= 250) {
-                    videoCheckedAt = now;
-                    try {
-                        const inode = fs.statSync(VIDEO_FILE).ino;
-                        const statusStat = fs.statSync(VIDEO_STATUS);
-                        const status = JSON.parse(fs.readFileSync(VIDEO_STATUS, 'utf8'));
-                        const age = now - statusStat.mtime.getTime();
-                        videoFresh = status.target === 'cid' && status.state === 'showing' && age >= 0 && age < 1800;
-                        if (inode !== videoInode) {
-                            if (!gpu.video(VIDEO_ID, VIDEO_FILE)) { videoFresh = false; return false; }
-                            videoInode = inode;
-                            log.info('video: registered test camera frame file');
-                        }
-                    } catch (e) { videoFresh = false; }
-                }
-                if (videoInode === null) return false;
-                return videoFresh;
-            }
             let lastSide = null;
-            setInterval(guard('tick', () => {
+            let event = 1, lastTurn = null;
+            const monitor = setInterval(guard('tick', () => {
                 const now = Date.now();
                 const done = T.tick(now);
                 if (done) {
@@ -193,28 +144,37 @@ mgu.run({
                 let side = settings.get('cluster') && ready() ? sideNow(now) : null;
                 if (test && now < test.until) side = test.side; else test = null;
                 if (side !== lastSide) { log.info('side: ' + (side || 'none')); lastSide = side; }
-                // 0.3.1: no side signalled -> the front camera, if Settings say so (never during hazards)
-                const idle = settings.get('cluster') && !side && camOn() && settings.get('front') === true && ready() && !hazards(now);
-                cam.set(side || (idle ? 'front' : null));
-                const nt = !camOn() ? 'Camera off in Settings' : cam.view().kind === 'error' ? cam.view().text : 'Camera starting...';
-                if (nt !== camText) { camText = nt; panel.drawn = null; }
-                panel.show(side, !!side && cam.showing());
+                // Blink transitions belong to one turn. Keep its event stable until the held side clears.
+                const turn = side ? (test && now < test.until ? 'test:' + test.until : side) : null;
+                if (turn !== null && lastTurn !== turn) event++;
+                lastTurn = turn;
+                const front = settings.get('cluster') && settings.get('front') === true && ready();
+                wantedView = !stopping && session.state === 'running' && camOn() && !hazards(now) && !cam.parking()
+                    ? side || (front ? 'front' : null) : null;
+                cam.set(wantedView);
+                session.setView(wantedView && cam.confirmedView() ? { side: wantedView, event: event } : null);
             }), TICK_MS);
             // 0.5.1: a Store update or the app manager stops the app with SIGTERM, which ends Node without its 'exit'
             // work: the camera claim stayed asking its view. Give it back first (2 s at most), then end.
-            let stopping = false;
             const stop = (why) => {
                 if (stopping) return; stopping = true;
+                clearInterval(monitor);
+                session.setView(null);
                 log.info('stopping (' + why + '): giving the camera back');
-                try { panel.close(); } catch (e) { /* closing */ }
-                cam.close(2000).then(() => process.exit(0), () => process.exit(0));
+                const finish = () => { session.stop(); process.exit(0); };
+                cam.close(2000).then(finish, finish);
             };
             process.once('SIGTERM', () => stop('SIGTERM'));
             process.once('SIGINT', () => stop('SIGINT'));
             process.once('SIGHUP', () => stop('SIGHUP'));
-            process.once('exit', () => { try { cam.close(); } catch (e) { /* closing */ } try { panel.close(); } catch (e) { /* closing */ } });
+            process.once('exit', () => { try { cam.close(); } catch (e) { /* closing */ } });
 
             /* ---------- the buttons ---------- */
+            const toggleSession = guard('overlay session', () => {
+                if (session.state === 'running') { test = null; session.stop(); }
+                else if (session.state !== 'starting' && session.state !== 'stopping') session.start();
+            });
+            ui.onClick('BTN_OVERLAY', toggleSession);
             const teach = (which, label) => guard(which, () => {
                 if (light.state !== 'on') { say('No light status from the car yet - cannot learn', 5000); return; }
                 if (which !== 'off' && !T.base) { say('First tap Signals off, with both signals off', 5000); return; }
@@ -226,6 +186,7 @@ mgu.run({
             ui.onClick('BTN_LEFT', teach('left', 'Recording: keep the LEFT signal on'));
             ui.onClick('BTN_RIGHT', teach('right', 'Recording: keep the RIGHT signal on'));
             ui.onClick('BTN_TEST', guard('test', () => {
+                if (session.state !== 'running') { say('请先启动后台浮层'); return; }
                 const now = Date.now(), side = test && test.side === 'left' ? 'right' : 'left';
                 test = { side: side, until: now + 8000 };
                 say('Test: the ' + side + ' camera on the centre display for 8 s');
@@ -255,7 +216,11 @@ mgu.run({
             } catch (e) { log.warn('fonts: ' + e.message); }
             const btn = (cv, key, x, y, w, h, fn, r) => FS.button(cv, key, x, y, w, h, guard(key, fn), { r: r != null ? r : 16, slop: 4 });
             const DOT = { on: C.green, wait: C.amber, off: C.grey, error: C.red };
-            const testSide = (side) => { test = { side: side, until: Date.now() + 8000 }; say('Test: the ' + side + ' camera on the cluster for 8 s'); };
+            const testSide = (side) => {
+                if (session.state !== 'running') { say('请先启动后台浮层'); return; }
+                test = { side: side, until: Date.now() + 8000 };
+                say(side === 'left' ? '测试左侧浮层，持续 8 秒' : '测试右侧浮层，持续 8 秒');
+            };
             if (page === 'main') page = 'cameras';
 
             function icon(cv, kind, cx, cy, col) {
@@ -270,7 +235,7 @@ mgu.run({
             function rail(cv, Ar) {
                 const x = Ar.x, w = 108;
                 cv.roundRect(x, Ar.y, w, Ar.h, 28, C.rail);
-                const items = [['cameras', 'Cameras'], ['cams', 'Car check']];
+                const items = [['cameras', '浮层控制'], ['cams', 'Car check']];
                 const step = 96;
                 items.forEach((it, i) => {
                     const cy = Ar.y + 24 + i * step + step / 2;
@@ -298,10 +263,11 @@ mgu.run({
                 return w;
             }
             function topBar(cv, Ar, x0) {
-                const y = Ar.y, h = 52;
+                const y = Ar.y;
                 let x = x0;                               // no title pill: the car's header names the app
+                x += toggle(cv, 'tg_overlay', x, y, '后台浮层', session.state === 'running', toggleSession) + 14;
                 x += toggle(cv, 'tg_cam', x, y, 'Camera', camOn(), () => settings.set('camera', !camOn())) + 14;
-                x += toggle(cv, 'tg_front', x, y, 'Front camera', settings.get('front') !== false, () => settings.set('front', settings.get('front') === false)) + 14;
+                x += toggle(cv, 'tg_front', x, y, 'Front camera', settings.get('front') === true, () => settings.set('front', settings.get('front') !== true)) + 14;
                 toggle(cv, 'tg_night', x, y, 'Night look', settings.get('night') === true, () => settings.set('night', settings.get('night') !== true));
             }
             function chips(cv, x0, y, right, items) {
@@ -319,16 +285,8 @@ mgu.run({
             /* the Cameras page */
             function drawCameras(cv, Ar, x0, now) {
                 const top = Ar.y + 76;
-                const side = settings.get('cluster') && ready() ? sideNow(now) : null, testOn = test && now < test.until;
-                const showing = testOn ? test.side : side || (camOn() && settings.get('cluster') && settings.get('front') !== false && ready() && !hazards(now) ? 'front' : null);
-                if (videoActive) {
-                    const label = showing === 'left' ? 'LEFT CAMERA' : showing === 'right' ? 'RIGHT CAMERA' : 'FRONT CAMERA';
-                    const bx = Ar.x + 28, by = Ar.y + 24;
-                    cv.roundRect(bx, by, 260, 52, 26, A('#080a0d', 0.88));
-                    cv.text(label, bx + 130, by + 34, 22, C.text, Object.assign({ align: 'center' }, B));
-                    return;
-                }
-                cv.text('On the centre display', x0, top + 4, 26, C.text, B);
+                const showing = wantedView, testOn = test && now < test.until;
+                cv.text('浮层控制', x0, top + 4, 26, C.text, B);
                 // the car card
                 const cw = 560, ch = Ar.bottom - top - 88, cx0 = x0, cy0 = top + 22;
                 cv.roundRect(cx0, cy0, cw, ch, 24, C.card);
@@ -344,11 +302,11 @@ mgu.run({
                 });
                 if (showing === 'front') { const ty = my - bh / 2 - 28; cv.line(mx - 22, ty + 14, mx, ty - 8, 6, C.text); cv.line(mx, ty - 8, mx + 22, ty + 14, 6, C.text); }
                 const label = !ready() ? 'Waiting for the turn signals' : hazards(now) ? 'Hazards: nothing shown' :
-                    showing ? (showing === 'front' ? 'Front camera' : showing === 'left' ? 'Left camera' : 'Right camera') + (testOn ? '  ·  test' : '') : 'Nothing on the cluster';
+                    showing ? (showing === 'front' ? 'Front camera' : showing === 'left' ? 'Left camera' : 'Right camera') + (testOn ? '  ·  测试' : '') : '等待显示';
                 cv.text(label, mx, cy0 + ch - 30, 22, showing ? C.text : C.dim, Object.assign({ align: 'center' }, B));
                 // right: the big state, and the tests
                 const rx = cx0 + cw + 48, rw = Ar.right - rx;
-                cv.text('Now showing', rx, cy0 + 40, 18, C.dim, B);
+                cv.text('请求的视角', rx, cy0 + 40, 18, C.dim, B);
                 const big = !showing ? 'Off' : showing === 'front' ? 'Front' : showing === 'left' ? 'Left' : 'Right';
                 cv.text(big, rx, cy0 + 120, 76, showing ? C.text : C.faint, B);
                 const night = settings.get('night') === true;
@@ -360,11 +318,11 @@ mgu.run({
                     cv.text(t[1], bx + pw / 2, by + 33, 20, C.text, Object.assign({ align: 'center' }, B));
                     btn(cv, 'test_' + t[0], bx, by, pw, 52, () => testSide(t[0]), 26);
                 });
-                cv.text(fit(cv, 'Left signal: left camera  ·  right: right  ·  none: front  ·  hazards: nothing', 18, rw, M), rx, by + 88, 18, C.dim, M);
-                const pv = panel.view(), cvw = cam.view();
+                cv.text('打灯时显示对应侧视画面，点右上角 × 收起。', rx, by + 88, 18, C.dim, M);
+                const cvw = cam.view();
                 chips(cv, x0, Ar.bottom - 46, Ar.right, [
                     ['Signals', D.live() || T.ready() ? C.green : C.amber, D.live() ? 'From the car' : T.ready() ? 'Learned' : 'Waiting'],
-                    ['Display', !settings.get('cluster') ? C.grey : DOT[pv.kind] || C.grey, settings.get('cluster') ? pv.text : 'Off in Settings'],
+                    ['后台浮层', session.state === 'running' ? C.green : C.grey, sessionText],
                     ['Camera', DOT[cvw.kind] || C.grey, cvw.text],
                     ['Version', C.grey, VERSION],
                 ]);
@@ -414,9 +372,6 @@ mgu.run({
                 const now = Date.now(), cv = ctx.canvas(W, H), Ar = FS.area(cv), fullH = H + (cv.extra || 0);
                 if (cv.chrome) G.frame(cv, ctx.theme(), ['Side View'], 0, []);
                 cv.fillRect(0, 0, W, fullH, C.bg);
-                videoActive = settings.get('cluster') && cam.showing() && videoReady() && typeof cv.video === 'function';
-                if (videoActive)
-                    cv.video(VIDEO_ID, Ar.x, Ar.y, Ar.right - Ar.x, Ar.bottom - Ar.y);
                 rail(cv, Ar);
                 const x0 = Ar.x + 128;
                 topBar(cv, Ar, x0);

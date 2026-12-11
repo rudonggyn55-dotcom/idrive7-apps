@@ -10,17 +10,23 @@ const UNITS = [
     'amn-sideview-overlay-test.service',
 ];
 const MAX_MS = 5 * 60 * 1000;
+const OWNER_TIMEOUT_MS = 15000;
 const STATUS = '/run/amn-sideview-session-test/session.json';
 const PRODUCTION_COOKIES = '/dev/shm/amn-sideview-cookies';
 let active = false, busy = false, expiry = null, monitor = null;
+let owner = null, view = null, shuttingDown = false;
 
 function writeStatus(state, text) {
+    const tmp = STATUS + '.tmp';
     try {
-        const tmp = STATUS + '.tmp';
-        fs.writeFileSync(tmp, JSON.stringify({ state: state, text: text || '', at: Date.now() }) + '\n');
+        fs.writeFileSync(tmp, JSON.stringify({ state: state, text: text || '', at: Date.now(), view: view }) + '\n', { mode: 0o644 });
         fs.renameSync(tmp, STATUS);
-    } catch (e) { /* status loss must never stop cleanup */ }
+    } catch (e) {
+        console.error('session status: ' + e.message);
+        try { fs.unlinkSync(STATUS); } catch (e) { /* already absent */ }
+    }
 }
+function running() { writeStatus('running', '测试会话运行中'); }
 function productionCameraClaimPresent() {
     try {
         return String(fs.readFileSync(PRODUCTION_COOKIES, 'utf8')).split(/[\s,]+/).some((value) => {
@@ -35,6 +41,9 @@ function systemctl(action, unit, cb) {
         cb(err ? String(stderr || err.message).trim().slice(0, 180) : null);
     });
 }
+function response(state, text) {
+    return JSON.stringify({ state: state, text: text, protocol: 1 }) + '\n';
+}
 function sequence(items, action, done) {
     let i = 0, first = null;
     function next() {
@@ -44,44 +53,65 @@ function sequence(items, action, done) {
     }
     next();
 }
-function stop(done) {
-    if (busy) { if (done) done('busy'); return; }
+function stop(done, reason) {
+    if (busy) { if (done) done('测试会话正在切换'); return; }
     busy = true;
     if (expiry) { clearTimeout(expiry); expiry = null; }
     if (monitor) { clearInterval(monitor); monitor = null; }
+    view = null;
     writeStatus('stopping', '正在释放摄像头并关闭浮层');
+    const client = owner && !owner.destroyed ? owner : null;
+    owner = null;
+    if (client) {
+        client.setTimeout(0);
+        client.write(response('stopping', '正在释放摄像头并关闭浮层'));
+    }
     setTimeout(() => sequence(UNITS.slice().reverse(), 'stop', (err) => {
         active = false; busy = false;
+        err = err || reason;
         writeStatus(err ? 'error' : 'stopped', err || '测试服务已停止');
+        if (client && !client.destroyed) client.end(response(err ? 'error' : 'stopped', err || '后台浮层已停止'));
         if (done) done(err);
-    }), 9000);
+    }), client ? 3500 : 0);
 }
-function handle(command, done) {
-    if (command === 'start') {
-        if (busy) { done('busy'); return; }
-        if (active) { done(null); return; }
+function handle(request, socket, done) {
+    const command = request && request.cmd;
+    if (command === 'start' || command === 'start-control') {
+        const controlled = command === 'start-control';
+        if (busy || shuttingDown) { done('测试会话正在切换'); return; }
+        if (active) { done('已有测试会话，请先结束该会话'); return; }
         if (productionCameraClaimPresent()) {
             done('原侧视应用仍占用摄像头，请先正常退出，再启动隔离测试');
             return;
         }
+        if (controlled) owner = socket;
         busy = true;
         writeStatus('starting', '正在启动隔离测试服务');
         sequence(UNITS, 'start', (err) => {
             busy = false;
-            if (err) {
-                stop(() => { writeStatus('error', err); done(err); });
+            if (err || shuttingDown || (controlled && socket.destroyed)) {
+                err = err || '应用已断开';
+                if (controlled && owner === socket) owner = null;
+                stop(() => done(err), err);
                 return;
             }
             active = true;
-            writeStatus('running', '测试会话运行中');
-            expiry = setTimeout(() => stop(), MAX_MS);
-            monitor = setInterval(() => {
-                if (busy || !active) return;
+            running();
+            if (!controlled) expiry = setTimeout(() => stop(), MAX_MS);
+            let checking = false;
+            const timer = monitor = setInterval(() => {
+                if (checking || busy || !active) return;
+                if (productionCameraClaimPresent()) {
+                    stop(null, '原侧视应用开始使用摄像头，测试会话已关闭');
+                    return;
+                }
+                checking = true;
                 child.execFile('/bin/systemctl', ['is-active'].concat(UNITS), { timeout: 15000 }, (checkErr, stdout) => {
+                    checking = false;
+                    if (monitor !== timer || busy || !active) return;
                     if (checkErr || String(stdout).trim().split(/\s+/).length !== UNITS.length ||
                         String(stdout).trim().split(/\s+/).some((state) => state !== 'active')) {
-                        writeStatus('error', '检测到测试服务退出，正在停止其余测试服务');
-                        stop();
+                        stop(null, '检测到测试服务退出，测试会话已关闭');
                     }
                 });
             }, 1000);
@@ -89,6 +119,15 @@ function handle(command, done) {
         });
         return;
     }
+    if (command === 'view' && active && !busy && owner === socket) {
+        const next = request.view;
+        if (next !== null && (!next || !Number.isSafeInteger(next.event) || next.event < 1 ||
+            ['left', 'right', 'front'].indexOf(next.side) < 0)) { done('画面请求无效'); return; }
+        view = next && { event: next.event, side: next.side };
+        running();
+        return;
+    }
+    if (command === 'stop' && active && owner === socket) { stop(); return; }
     if (command === 'stop') { stop(done); return; }
     done('unknown command');
 }
@@ -100,24 +139,31 @@ const server = net.createServer((socket) => {
     socket.on('error', () => {});
     socket.setTimeout(120000, () => socket.destroy());
     socket.setEncoding('utf8');
-    let input = '', replied = false;
+    let input = '';
     socket.on('data', (chunk) => {
         input += chunk;
-        if (input.length > 512) { socket.destroy(); return; }
-        const end = input.indexOf('\n');
-        if (end < 0 || replied) return;
-        replied = true;
-        let request;
-        try { request = JSON.parse(input.slice(0, end)); }
-        catch (e) { socket.end(JSON.stringify({ state: 'error', text: '请求格式无效' }) + '\n'); return; }
-        handle(request && request.cmd, (err) => {
-            socket.end(JSON.stringify({ state: err ? 'error' : request.cmd === 'start' ? 'running' : 'stopped', text: err || '已受理' }) + '\n');
-        });
+        let end;
+        while ((end = input.indexOf('\n')) >= 0) {
+            if (end > 512) { socket.destroy(); return; }
+            let request;
+            try { request = JSON.parse(input.slice(0, end)); }
+            catch (e) { socket.end(response('error', '请求格式无效')); return; }
+            input = input.slice(end + 1);
+            handle(request, socket, (err) => {
+                if (socket.destroyed || !socket.writable) return;
+                const reply = response(err ? 'error' : owner === socket || request.cmd === 'start' ? 'running' : 'stopped', err || '已受理');
+                if (!err && owner === socket) {
+                    socket.setTimeout(OWNER_TIMEOUT_MS);
+                    socket.write(reply);
+                } else socket.end(reply);
+            });
+        }
+        if (input.length > 512) socket.destroy();
     });
+    socket.on('close', () => { if (owner === socket && !busy) stop(); });
 });
 server.listen({ fd: 3 });
 
-let shuttingDown = false;
 function shutdown() {
     if (shuttingDown) return;
     shuttingDown = true;

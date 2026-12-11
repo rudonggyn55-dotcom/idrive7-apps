@@ -91,6 +91,7 @@ enum {
     X_PNG = 0x4d520007,     /* u32 id, u32 max side (1..1024), then a PNG file: decoded, scaled down to fit max and
                                kept as MI_IMAGE's picture id (same id space, limits and replace); X_PICTURE answers */
     X_ATLAS_Z = 0x4d520008, /* u32 id, u32 w, u32 h, then a zlib stream of the w*h alpha bytes: as M_ATLAS */
+    X_OVERLAY_CLOSE_RECT = 0x4d520009, /* four u32 surface coordinates: x y width height */
 };
 
 /* pixmap formats */
@@ -134,6 +135,7 @@ enum {
                                (after X_FINGERS 1) */
     X_PICTURE = 0x4d520105, /* u32 id, u32 w, u32 h: the picture X_PNG made, its size; 0 0 when there is none (an
                                E_ERROR says why) */
+    X_OVERLAY_CLOSE = 0x4d520106, /* no payload: user tapped the overlay's close button */
 };
 
 enum {
@@ -147,6 +149,7 @@ enum {
     CAP_CONTROLLER_HOLD = 128, /* the loaded gate holds only the parts X_GRAB's hold names (else all three) */
     CAP_VIDEO_NV12 = 256,   /* video frame files may be NV12 (mgu_video_head format 1) */
     CAP_PACKED = 512,       /* X_PNG / X_PICTURE / X_ATLAS_Z */
+    CAP_OVERLAY_CLOSE = 2048, /* compositor touch delivery to a restricted input region */
 };
 
 /* X_GRAB's hold: the parts of the controller the HMI doesn't get while the app grabs it */
