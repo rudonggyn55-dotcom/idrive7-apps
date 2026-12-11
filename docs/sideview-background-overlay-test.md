@@ -6,7 +6,7 @@
 
 方案采用独立的测试 session、renderer、overlay client 和现有测试 camera 帧输出。生产 Side View、生产 camera、生产 renderer 的文件、服务、socket 和自启动设置不得改写。
 
-**当前状态：renderer CI workflow、三个组件白名单打包器和归档审查已补齐；尚未在 GitHub Actions 运行，故车机 ELF、安装包和 SHA256 仍未生成。未安装、未在车机验证。CI 成功后才可进入安装准备。**
+**当前状态：renderer CI workflow、三个组件白名单打包器和归档审查已补齐并推送（提交 `7ce9f20`）。Actions 首轮与第二轮失败在 package/audit step；第二轮 renderer Linux build 与 ABI 检查成功。第三轮已触发，但公开页面/API 未能读取其最终日志或状态；当前没有已确认的安装包 artifacts/SHA256。未安装、未在车机验证。CI 成功后才可进入安装准备。**
 
 ## 组件和数据路径
 
@@ -30,7 +30,7 @@ Overlay 每 100ms 检查状态时间戳、MGVF magic/version/sequence；帧头�
 
 仓库已有的 `amn-sideview-render-test` 是完整 renderer 服务，不是普通客户端插件。它需要连接 Wayland IVI compositor 并调用 IVI layer/surface 管理协议；源码关闭触摸转发、CCU 抽象 socket、controller gate、foreground gate 和共享 socket，但它与 production renderer 若同时运行，仍会共享 Winston/IVI 屏幕 layer list；即使 layer/surface ID 使用独立范围，双方仍可能互相覆盖 layer 顺序。因此，**在没有实车证据证明 compositor 支持两个 renderer 并存且层列表操作安全之前，不可启动测试 renderer 与 production renderer 并行显示。** 本次要求不改写 production 文件，因此若车机只支持单 renderer，需平台团队提供受支持的独立 overlay socket/服务端扩展或明确的 renderer sidecar API；不能仅凭代码推断系统级窗口之上或绝对置顶。
 
-仓库现有 renderer-test 的编译产物尚未生成。CI workflow 为 `.github/workflows/sideview-background-overlay.yml`，会跑 `make target`、`make check-target`、三个组件包审计及 overlay 回归测试，并上传 artifacts。若采取独立 renderer 实车试验，应先确认 HMI 支持共存；不支持则停止测试，不停止/替换 production renderer。车机连接测试阶段读取测试 renderer、Wayland/Winston、production renderer、session、overlay 和 camera 日志来定位共存、layer 重排、窗口覆盖及断流问题；这属于车辆动态验收，不在当前 CI 假设通过。
+仓库现有 renderer-test 的编译产物尚未被确认可下载。CI workflow 为 `.github/workflows/sideview-background-overlay.yml`，设计为跑 `make target`、`make check-target`、三个组件包审计及 overlay 回归测试，并上传 artifacts。Actions 第二轮记录显示 renderer Linux build 与 ABI 检查成功，但 package/audit step 失败；下一轮日志需在登录 GitHub 后查看 job annotations 并据实际错误修复。若采取独立 renderer 实车试验，应先确认 HMI 支持共存；不支持则停止测试，不停止/替换 production renderer。车机连接测试阶段读取测试 renderer、Wayland/Winston、production renderer、session、overlay 和 camera 日志来定位共存、layer 重排、窗口覆盖及断流问题；这属于车辆动态验收，不在当前 CI 假设通过。
 
 ## 构建及包检查
 
