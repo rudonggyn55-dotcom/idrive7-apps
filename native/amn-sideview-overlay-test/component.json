@@ -1,12 +1,12 @@
 {
   "id": "amn-sideview-overlay-test",
   "kind": "tool",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "title": "侧视测试后台浮层",
   "description": "仅供测试使用的后台浮层客户端。只连接测试专用渲染器，读取测试摄像头帧，并处理关闭按钮的单区域触摸。",
   "requires": {
     "mgu-deploy": "0.7.0",
-    "amn-sideview-render-test": "0.1.2",
+    "amn-sideview-render-test": "0.1.3",
     "amn-sideview-cam-test": "0.1.2"
   },
   "mguHmi": [

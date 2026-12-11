@@ -29,7 +29,7 @@ def main():
         raise ValueError('unexpected overlay component id')
     allowed = {'id', 'kind', 'version', 'title', 'description', 'requires', 'mguHmi', 'files', 'units', 'uninstallable'}
     if set(manifest) - allowed or manifest['requires'] != {
-        'mgu-deploy': '0.7.0', 'amn-sideview-render-test': '0.1.2', 'amn-sideview-cam-test': '0.1.2'
+        'mgu-deploy': '0.7.0', 'amn-sideview-render-test': '0.1.3', 'amn-sideview-cam-test': '0.1.2'
     }:
         raise ValueError('unexpected overlay manifest hook, dependency or integration field')
     members = {}

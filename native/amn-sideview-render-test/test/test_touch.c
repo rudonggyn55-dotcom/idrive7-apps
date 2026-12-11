@@ -137,8 +137,8 @@ int main(void)
 
     /* the car's rule and firewall line: our ports, the display's address */
     CHECK(touch_rules("vlan73", "160.48.199.115") == 0 &&
-          !strcmp(rule, "iifname \"vlan73\" ip saddr 160.48.199.115 udp dport 30567 notrack udp dport set 30572") &&
-          strstr(open_fw, "nft insert rule ip filter input iifname vlan73 ip saddr 160.48.199.115 udp dport 30572 accept comment \"amn-sideview-touch\""),
+          !strcmp(rule, "iifname \"vlan73\" ip saddr 160.48.199.115 udp dport 30567 notrack udp dport set 30574") &&
+          strstr(open_fw, "nft insert rule ip filter input iifname vlan73 ip saddr 160.48.199.115 udp dport 30574 accept comment \"amn-sideview-touch\""),
           "car rule: %s / %s", rule, open_fw);
 
     /* touch_area = auto: iDrive 7 the whole screen, iDrive 8 below the title strip and above the climate bar */
@@ -153,12 +153,12 @@ int main(void)
     /* lo: our rule lets our and both installed renderers' re-injections through */
     const int area[4] = { 0, 0, 0, 0 };
     if (touch_init("lo", "", area) != 0) { printf("touch_init failed\n"); return 1; }
-    CHECK(strstr(rule, "iifname \"lo\" udp sport { 30569, 30571, 30573 } accept\n") &&
-          strstr(rule, "iifname \"lo\" udp dport 30567 notrack udp dport set 30572") && !open_fw[0], "lo rule: %s", rule);
+    CHECK(strstr(rule, "iifname \"lo\" udp sport { 30569, 30571, 30575 } accept\n") &&
+          strstr(rule, "iifname \"lo\" udp dport 30567 notrack udp dport set 30574") && !open_fw[0], "lo rule: %s", rule);
     settle(0);
     CHECK(outs() == 1 && loads() == 0, "start: a leftover of ours is not removed");
     settle(1);
-    CHECK(loads() == 1 && loaded && strstr(slurp(), "udp dport set 30572"), "claimed: rule not in");
+    CHECK(loads() == 1 && loaded && strstr(slurp(), "udp dport set 30574"), "claimed: rule not in");
     settle(1);
     CHECK(loads() == 1, "claimed twice: loaded twice");
     settle(2);

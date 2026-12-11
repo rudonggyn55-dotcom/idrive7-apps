@@ -1,7 +1,7 @@
 {
   "id": "amn-sideview-render-test",
   "kind": "tool",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "title": "侧视测试专用渲染器",
   "description": "独立的 ID7 测试渲染器，只将右上角关闭按钮区域的触摸交给测试浮层，其余触摸转回 HMI。使用专属 IVI 编号和私有 Socket，仅由侧视测试会话显式启动。",
   "requires": {

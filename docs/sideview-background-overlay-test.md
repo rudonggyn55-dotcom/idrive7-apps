@@ -4,9 +4,9 @@
 
 1. 在 `apps/amn_sideview_test/main.js` 加入“后台浮层”开关。先在车机打开“侧视摄像头测试”，再打开开关。应用切到主页、导航等页面后，控制连接保持时继续监听转向灯。测试应用保持手动启动，装包后仅启用专用 session socket。
 2. 在 `apps/amn_sideview_test/overlay_session.js` 接入会话协议。`start-control` 建立控制连接，每秒发送一次当前 `view`。非空请求带转向事件编号和确认后的相机视角，空请求隐藏画面。关闭开关、控制连接中断或心跳超时会停止测试会话。原有单次调试命令 `start` 保留五分钟上限，且需要应用控制连接才会收到新版浮层的视角请求。
-3. 在 `native/amn-sideview-overlay-test/overlay.js` 用独立渲染器绘制视频和右上角 `×`。车机的 Wayland display 没有 `wl_seat` 触摸能力，所以 renderer 改用项目自带的 HMI touch PDU 路由，只把 `(1020, 12, 56, 56)` 这个 surface 局部区域声明为 overlay claim。测试链以更高 nft 优先级先检查关闭键，其他触摸重新注入 HMI 本地端口，让生产 renderer 继续处理自己的触摸区域。规则使用独立 nft table `amn_sideview_touch` 和 UDP 端口 `30572/30573`，限定在 `vlan73` 上来自显示器 `160.48.199.115` 的触摸包。防火墙输入链上的测试 accept 规则带专属 comment，renderer 退出或 watchdog 回收时与测试 table 一起删除；生产 renderer 规则表不被清除或重写。关闭会收起当前事件，同一次打灯即使继续闪烁也保持关闭。新一轮打灯生成新事件编号。
+3. 在 `native/amn-sideview-overlay-test/overlay.js` 用独立渲染器绘制视频和右上角 `×`。车机的 Wayland display 没有 `wl_seat` 触摸能力，所以 renderer 改用项目自带的 HMI touch PDU 路由，只把 `(1020, 12, 56, 56)` 这个 surface 局部区域声明为 overlay claim。测试链以更高 nft 优先级先检查关闭键，其他触摸重新注入 HMI 本地端口，让生产 renderer 继续处理自己的触摸区域。规则使用独立 nft table `amn_sideview_touch` 和 UDP 端口 `30574/30575`，限定在 `vlan73` 上来自显示器 `160.48.199.115` 的触摸包。防火墙输入链上的测试 accept 规则带专属 comment，renderer 退出或 watchdog 回收时与测试 table 一起删除；生产 renderer 规则表不被清除或重写。关闭会收起当前事件，同一次打灯即使继续闪烁也保持关闭。新一轮打灯生成新事件编号。
 4. 移除测试应用页面里的视频绘制和帧文件注册，保留后台浮层开关、左右测试及诊断。点击左右测试时，视频仍由中控浮层显示。
-5. 同步测试包版本。应用继续使用 `amn_sideview_test@0.5.2.mgu`，测试 renderer、overlay、session 更新为 `0.1.2`，复用车机已装的测试 camera `0.1.2`。生产组件及其启动策略不参与本次更新。
+5. 同步测试包版本。应用继续使用 `amn_sideview_test@0.5.2.mgu`，测试 renderer、overlay、session 更新为 `0.1.3`，复用车机已装的测试 camera `0.1.2`。生产组件及其启动策略不参与本次更新。
 
 ## 隔离路径
 

@@ -6,9 +6,9 @@
  * The HMI (Hmi8 on iDrive 8, HmiMain3D on iDrive 7) reads the centre display's touch as UDP PDUs on port 30567 -
  * on the car from the display (APIX3 Ethernet, 160.48.199.115 on vlan73), in the MGU VM from vminput (lo). While a
  * visible app has claimed an area, one stateless nftables rule (raw prerouting, notrack, destination port
- * rewritten 30567 -> 30572) sends them here instead. Per gesture, decided when its first finger goes down: inside a
+ * rewritten 30567 -> 30574) sends them here instead. Per gesture, decided when its first finger goes down: inside a
  * claim (and the -a area) -> the app's (E_TOUCH), else every PDU goes on to the HMI unchanged (127.0.0.1:30567,
- * from port 30573, which the VM rule skips so nothing loops). Non-finger PDUs always go to the HMI. Every finger of
+ * from port 30575, which the VM rule skips so nothing loops). Non-finger PDUs always go to the HMI. Every finger of
  * the gesture goes to its owner: TOUCH for the first, X_FINGER for each to a native app that asked (X_FINGERS).
  *
  * Beside IterioDev's renderer, which diverts the same PDUs with its own rule (table ip touchroute, ports 30568 in
@@ -43,14 +43,14 @@
 #include <unistd.h>
 #include "touch.h"
 
-enum { PORT_HMI = 30567, PORT_IN = 30572, PORT_OUT = 30573, PORT_STORE_OUT = 30569, PORT_MGU_OUT = 30571,
+enum { PORT_HMI = 30567, PORT_IN = 30574, PORT_OUT = 30575, PORT_STORE_OUT = 30569, PORT_MGU_OUT = 30571,
        GUARD_MS = 1500, REFRESH_MS = 10000, JOB_MS = 10000, RETRY_MS = 5000 };
 #define TABLE "ip amn_sideview_touch"
 enum { DOWN = 1, MOVE = 2, UP = 3, CANCEL = 4 };
 enum { NONE = -1, HMI = -2, GONE = -3 };       /* gesture owner, else a client slot; GONE: its app left */
 
 /* On the car the release firewall (ip filter input, ends in logblocked = drop) only accepts the display's touch
- * on 30567, so the diverted 30572 needs its own tagged accept in that chain - inserted (once, idempotent) and
+ * on 30567, so the diverted 30574 needs its own tagged accept in that chain - inserted (once, idempotent) and
  * removed by tag when this renderer stops, every time
  * the divert goes in, as the firewall may have been reloaded meanwhile; without it diverted touches never arrive
  * (iDrive 8 car). lo (a local sender) is accepted anyway. */
@@ -106,7 +106,7 @@ static int rule_in_start(void)
     int ok = write(fd, s, n) == (ssize_t)n;
     close(fd);
     int len = snprintf(cmd, sizeof cmd, "%s%s%snft -f %s 2>&1 && nft list table " TABLE " >/dev/null 2>&1",
-             open_fw[0] ? "{ " : "", open_fw, open_fw[0] ? "; } || echo '[sideview-render] touch: opening the firewall for 30572 failed'; " : "", job_file);
+             open_fw[0] ? "{ " : "", open_fw, open_fw[0] ? "; } || echo '[sideview-render] touch: opening the firewall for 30574 failed'; " : "", job_file);
     if (!ok || len >= (int)sizeof cmd || job_start(JOB_IN, cmd) < 0) { unlink(job_file); job_file[0] = 0; return -1; }
     return 0;
 }
@@ -198,7 +198,7 @@ int touch_init(const char *iface, const char *saddr, const int area[4])
     in = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
     out = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
     if (bind(in, (struct sockaddr *)&a, sizeof a) || bind(out, (struct sockaddr *)&o, sizeof o)) {
-        perror("touch: bind 30572/30573"); close(in); close(out); in = out = -1; return -1;
+        perror("touch: bind 30574/30575"); close(in); close(out); in = out = -1; return -1;
     }
     int p[2];
     pid_t me = getpid();
