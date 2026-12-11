@@ -2,7 +2,7 @@
   "id": "amn_sideview_test",
   "title": "侧视摄像头测试",
   "description": "手动启动侧视后台浮层，在中控屏显示转向灯对应的摄像头画面。",
-  "version": "0.5.3",
+  "version": "0.5.4",
   "vendor": "amn",
   "repoCredit": false,
   "mguAppStartType": "manually",

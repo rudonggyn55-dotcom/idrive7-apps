@@ -24,7 +24,7 @@ const ACTIVE = { 7: 'left', 9: 'left', 18: 'left', 20: 'left', 22: 'left', 8: 'r
     FAS_RICHTUNGSBLINKEN_MIDPRIO_RECHTS: 'right', FAS_RICHTUNGSBLINKEN_HIGHPRIO_RECHTS: 'right', BLINKEN_AUS: 'off' };
 
 const key = (x) => (typeof x === 'string' && /^\s*\d+\s*$/.test(x) ? Number(x) : x);
-const EVENT_GAP_MS = 2500;
+const TURN_OFF_CONFIRM_MS = 300;
 /** A StatusFunctionsIndicators(2) value -> 'left' | 'right' | 'hazard' | 'off' | 'other' | null (nothing readable). */
 function decode(v) {
     if (!v || typeof v !== 'object') return null;
@@ -60,16 +60,18 @@ class Indicators {
 }
 
 class TurnEvents {
-    constructor() { this.event = 1; this.key = null; this.at = 0; }
+    constructor() { this.event = 1; this.key = null; this.at = 0; this.offAt = 0; }
     update(side, testUntil, now) {
         if (!side) {
-            if (this.key && now - this.at > EVENT_GAP_MS) { this.key = null; this.at = 0; }
+            if (this.key && !this.offAt) this.offAt = now;
+            if (this.key && now - this.offAt > TURN_OFF_CONFIRM_MS) { this.key = null; this.at = 0; }
             return this.event;
         }
         const nextKey = testUntil ? 'test:' + testUntil : 'signal:' + side;
-        if (nextKey !== this.key || now - this.at > EVENT_GAP_MS) this.event++;
+        if (nextKey !== this.key) this.event++;
         this.key = nextKey;
         this.at = now;
+        this.offAt = 0;
         return this.event;
     }
 }
