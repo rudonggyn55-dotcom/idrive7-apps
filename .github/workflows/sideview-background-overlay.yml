@@ -20,9 +20,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Check package audit rejection cases
         run: python3 tests/sideview/package-audit.test.py
+      - name: Prepare build report directory
+        run: mkdir -p native/amn-sideview-render-test/artifacts
       - name: Build renderer target and run ABI audit
         run: |
           docker run --rm --platform linux/amd64 \
@@ -32,11 +34,11 @@ jobs:
               DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
                 gcc g++ libc6-dev make binutils zlib1g-dev libwayland-dev libegl1-mesa-dev libgles2-mesa-dev >/dev/null
               make -s in-build OUT=target LDFLAGS=-Wl,--dynamic-linker=/lib/ld-linux-x86-64.so.2
-              mkdir -p artifacts
               sh tools/check_target.sh build/target/mgu-render > artifacts/target-abi.txt
               cat artifacts/target-abi.txt
               readelf -h -l -d build/target/mgu-render > artifacts/target-elf.txt
             '
+          mkdir -p dist/sideview-background-overlay
       - name: Package and audit isolated components
         run: |
           python3 native/amn-sideview-render-test/package.py
